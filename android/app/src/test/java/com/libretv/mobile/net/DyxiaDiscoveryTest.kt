@@ -9,6 +9,7 @@ import org.junit.Test
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
@@ -138,16 +139,21 @@ class DyxiaDiscoveryTest {
     @Test
     fun `global deadline returns completed routes and fixed errors for pending jobs`() {
         val fast = encrypt("fast,Fast,fast.example.com,cache.example.com")
+        val pending = CountDownLatch(1)
         val transport = object : DyxiaDiscovery.Transport {
             override fun txt(domain: String, timeoutMs: Int): List<List<String>> {
-                if (domain == DyxiaDiscovery.TXT_DOMAINS.first()) Thread.sleep(500)
+                if (domain == DyxiaDiscovery.TXT_DOMAINS.first()) pending.await()
                 return listOf(listOf(fast))
             }
             override fun json(url: String, timeoutMs: Int) = listOf(listOf(fast))
         }
-        val result = DyxiaDiscovery.discoverDyxiaRoutes(100, transport)
-        assertEquals(listOf("fast"), result.routes.map { it.id })
-        assertTrue(result.errors.any { it.source == DyxiaDiscovery.TXT_DOMAINS.first() && it.error == "引导请求超时" })
+        try {
+            val result = DyxiaDiscovery.discoverDyxiaRoutes(100, transport)
+            assertEquals(listOf("fast"), result.routes.map { it.id })
+            assertTrue(result.errors.any { it.source == DyxiaDiscovery.TXT_DOMAINS.first() && it.error == "引导请求超时" })
+        } finally {
+            pending.countDown()
+        }
     }
 
     @Test

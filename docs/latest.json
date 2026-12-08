@@ -1,24 +1,33 @@
 {
   "schemaVersion": 1,
-  "version": "0.6.6",
-  "publishedAt": "2026-12-08T02:27:31.251Z",
-  "notes": "LibreTV 0.6.6\n\nAndroid 电影侠线路刷新改为固定 AliDNS 标准 DNS-over-HTTPS 查询，失败时在同一时间预算内回退到 Google DNS；补充解析、连接、TLS 和响应格式错误提示，继续执行公共网络地址与证书校验。\n\nWindows GitHub 发行版固定读取 GitHub Pages 更新清单，并从本版本 Releases 附件下载。安装版和便携版均为 UNSIGNED-MANUAL，未签名；下载完成后校验大小、SHA-256 和内嵌版本，只打开文件位置，由用户手动安装，不自动执行安装器。\n\n本次公开附件仅包含 Windows x64。Android 正式 APK 仍需在外部受控环境使用独立签名生成，完成后再加入更新清单；本次不公开分发 Debug APK。已安装的 LibreTV GitHub Debug 测试版不能被独立正式签名覆盖，首次安装正式版需卸载该测试版，数据会清空；原包名 com.libretv.mobile 的旧版可以保留。\n\n验证：类型检查、949 项 Vitest、质量工具测试、桌面生产构建、Android 365 项离线测试（363 通过、2 跳过）和 0.6.6/18 GitHub Debug APK 检查通过。未做正式 Android 签名、真机安装升级或用户网络下的电影侠端到端验证。\n",
+  "version": "0.6.7",
+  "publishedAt": "2026-12-08T06:05:22.290Z",
+  "notes": "LibreTV 0.6.7\n\nAndroid 正式版首次提供：使用独立发布密钥签名，包名 io.github.weitestwei.libretv，版本 0.6.7 / 19，通用架构。更新检查遇到缺少本平台安装包的清单时，会明确显示“该版本暂未提供 Android 安装包”，可重新检查，不再显示 universal APK 技术报错，也不会误报已是最新。\n\n重要：此前安装的 GitHub Debug 测试版使用调试签名，Android 不允许被不同签名的正式版覆盖。首次安装正式版前需先卸载 Debug 版，其数据会清空；之后同一发布密钥的后续版本可在应用内在线升级。\n\nWindows 安装版和便携版仍为 UNSIGNED-MANUAL，未签名；下载后校验大小、SHA-256 和内嵌版本，只打开文件位置，由用户手动安装，不自动执行安装器。\n\n电影侠线路刷新沿用 0.6.6 的修复：固定 AliDNS 标准 DNS-over-HTTPS 查询，失败时在同一时间预算内回退 Google DNS，并继续执行公共网络地址与证书校验。\n\n验证：类型检查、前端更新相关测试、Android 离线单元测试和 0.6.7 / 19 正式签名 APK 检查通过。未做真机安装、Debug 到正式版的覆盖升级或真实网络下的电影侠端到端验证。\n",
   "artifacts": [
     {
       "platform": "windows",
       "arch": "x64",
       "kind": "installer",
-      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.6/LibreTV-Setup-0.6.6-windows-x64-UNSIGNED-MANUAL.exe",
-      "sha256": "f9d80b9a51e7008724dcc3ae7abea8860acc3ba3106dc2d4353b529dd2e42f6c",
-      "size": 121820416
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.7/LibreTV-Setup-0.6.7-windows-x64-UNSIGNED-MANUAL.exe",
+      "sha256": "c19be4567a2a81777ca4d2f23f6417ff5e6d3a9f74861f74fbe4f85ea2870dab",
+      "size": 121820401
     },
     {
       "platform": "windows",
       "arch": "x64",
       "kind": "portable",
-      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.6/LibreTV-Portable-0.6.6-windows-x64-UNSIGNED-MANUAL.exe",
-      "sha256": "0da945742a95a60e560a8be0fba78cc6df39245d2bd7d73ed5c946d4b184e777",
-      "size": 110852704
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.7/LibreTV-Portable-0.6.7-windows-x64-UNSIGNED-MANUAL.exe",
+      "sha256": "4042afeb2f5484b369da5d3c18a882b6f77f6b0cf7556413f1958d99d12a4d06",
+      "size": 110852457
+    },
+    {
+      "platform": "android",
+      "arch": "universal",
+      "kind": "apk",
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.7/LibreTV-0.6.7-android-universal.apk",
+      "sha256": "dc9ef230144e0022e41171dfe01f6a40825fa3f62556d1a3f842104fd536b963",
+      "size": 6655153,
+      "versionCode": 19
     }
   ]
 }

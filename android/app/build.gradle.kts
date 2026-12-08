@@ -23,8 +23,8 @@ android {
         manifestPlaceholders["appName"] = if (distribution == "github") "@string/app_name_github" else "@string/app_name"
         minSdk = 24
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.6.6"
+        versionCode = 19
+        versionName = "0.6.7"
         // Fixed at build time; no WebView/API parameter can choose the native update source.
         val configuredUpdateUrl = (providers.gradleProperty("updateUrl").orNull
             ?: System.getenv("LIBRETV_UPDATE_URL") ?: "").trim()

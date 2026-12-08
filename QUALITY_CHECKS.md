@@ -1,6 +1,15 @@
 # 工程验证记录
 
-## 当前验证（0.6.6 / 18，2026-12-08）
+## 当前验证（0.6.7 / 19，2026-12-08）
+
+- Android 正式版首次使用仓库外的独立发布密钥签名：包名 `io.github.weitestwei.libretv`、0.6.7 / 19、`debuggable=false`，APK v2 完整性通过。APK 6,655,153 bytes / SHA-256 `dc9ef230144e0022e41171dfe01f6a40825fa3f62556d1a3f842104fd536b963`；公开签名证书 SHA-256 `60f2ed652b4b9e329d34c1cdba578a28f6bf4cd5e46b97edab425a224909a06f`。密钥与密码保存在仓库外，需由发布者离线备份。
+- 更新检查新增“暂未提供本平台安装包”状态：有效清单缺少 Android 条目时显示中性提示并允许重新检查，不误报已是最新版；网络错误、畸形清单、版本代码、包名、摘要、Debug 类型和签名连续性校验保持原语义。
+- 类型检查通过；更新相关 5 个文件 / 161 项 Vitest 通过。
+- Android 离线回归为 45 个类 / 368 项，366 通过、2 项真实网络测试跳过、0 失败。首次全量运行有一项电影侠超时用例因测试内固定休眠的调度抖动失败；改为显式等待取消后复核通过，原始失败日志保留，未修改业务逻辑。
+- Windows 0.6.7 安装版 / 便携版已生成。标准打包两次在生成完整两件产物前异常退出，直接运行同一打包 worker 成功；首次校验因安装版 PowerShell 超时失败，失败报告保留，对同一组实际文件复验通过（`release-manifest-rechecked.json`），均为精确 0.6.7、`NotSigned`、无签名及时间戳证书。安装版 121,820,401 bytes / SHA-256 `c19be4567a2a81777ca4d2f23f6417ff5e6d3a9f74861f74fbe4f85ea2870dab`，便携版 110,852,457 bytes / SHA-256 `4042afeb2f5484b369da5d3c18a882b6f77f6b0cf7556413f1958d99d12a4d06`。未执行安装器。
+- 更新清单 `latest.json` 同时包含 Windows 与 Android，Android `versionCode=19`；发布工具对三件实际产物重新校验通过。未做真机安装、Debug 到正式版覆盖升级或用户网络下的电影侠端到端验证；已安装同包名 Debug 测试版无法被正式签名覆盖，首次安装正式版需卸载测试版（数据会清空）。
+
+## 0.6.6 / 18 历史验证（2026-12-08）
 
 - `npm run verify:github` 完整通过：类型检查、49 个文件 / 949 项 Vitest、72 项质量工具（71 通过、1 项因 Windows 文件符号链接权限跳过）、桌面生产构建、fresh Android Web、GitHub 目标 Android Debug 单测和实际 APK inspect。
 - Android 离线回归为 45 个类 / 365 项，363 通过、2 项真实网络测试跳过、0 失败。实际 APK 为 `io.github.weitestwei.libretv`、0.6.6 / 18、`debuggable=true`，APK v2 完整性通过；SHA-256 为 `528716a3f85a4b61f09c5d6d8546d22e2ea2d52befe22d8b5baa1ebc7254a9f5`。
@@ -8,7 +17,7 @@
 - Windows 0.6.6 安装版 / 便携版已生成。首次检查因安装版 PowerShell Authenticode 超时失败，失败报告保留；对同一组实际文件完整复验通过（`release-manifest-rechecked.json`），均为精确 0.6.6、`NotSigned`、无签名及时间戳证书。安装版 121,820,416 bytes / SHA-256 `f9d80b9a51e7008724dcc3ae7abea8860acc3ba3106dc2d4353b529dd2e42f6c`，便携版 110,852,704 bytes / SHA-256 `0da945742a95a60e560a8be0fba78cc6df39245d2bd7d73ed5c946d4b184e777`。未执行安装器。
 - 本版本包含下述 Android 电影侠 AliDNS / Google DoH 回退修复，仍未在用户网络复现、未做正式签名、未安装到真机或模拟器。Windows 发行采用 `UNSIGNED-MANUAL`；Android 正式 APK 尚需外部独立签名，更新清单暂不提供 Android 安装包。
 
-以下 0.6.5 及更早记录为历史留档，其中“本轮”“当前”指各自验证时点，不能替代 0.6.6 的验证和部署结论。
+0.6.6 及更早记录为历史留档，其中“本轮”“当前”指各自验证时点，不能替代 0.6.7 的验证和部署结论。
 
 验证日期：2026-12-07。项目版本 **0.6.5 / Android versionCode 17**。GitHub 发行渠道、Windows 手动下载更新及 Android 并行包已实现，并生成本地安装包和发布目录。完整 `npm run verify` 通过；最终质量工具补充路径回归后为 72 项（71 通过、1 项跳过）。本轮未正式签名、未安装到真机/模拟器，未创建提交、推送源码、上传 Release 或启用 Pages。
 

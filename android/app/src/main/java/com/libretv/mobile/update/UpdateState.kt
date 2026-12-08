@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 internal enum class UpdatePhase(val wireName: String) {
     UNCONFIGURED("unconfigured"), IDLE("idle"), CHECKING("checking"), AVAILABLE("available"),
-    UP_TO_DATE("up-to-date"), DOWNLOADING("downloading"), DOWNLOADED("downloaded"),
+    UNAVAILABLE("unavailable"), UP_TO_DATE("up-to-date"), DOWNLOADING("downloading"), DOWNLOADED("downloaded"),
     INSTALLING("installing"), ERROR("error")
 }
 
@@ -52,10 +52,16 @@ internal class UpdateState(
         return generation
     }
 
-    fun checked(token: Long, update: AndroidUpdate?): Boolean {
+    fun checked(token: Long, manifest: UpdateManifest): Boolean {
         if (!active(token, UpdatePhase.CHECKING)) return false
-        selection = update
-        phase = if (update == null) UpdatePhase.UP_TO_DATE else UpdatePhase.AVAILABLE
+        if (manifest.artifacts.none { it.platform == "android" }) {
+            selection = null
+            phase = UpdatePhase.UNAVAILABLE
+        } else {
+            selection = UpdateManifestParser.selectAndroid(manifest, currentVersion, currentVersionCode)
+            phase = if (selection == null) UpdatePhase.UP_TO_DATE else UpdatePhase.AVAILABLE
+        }
+        downloadedBytes = 0
         error = null
         return true
     }

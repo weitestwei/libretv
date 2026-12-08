@@ -22,6 +22,7 @@ export type UpdatePhase =
   | 'idle'
   | 'checking'
   | 'available'
+  | 'unavailable'
   | 'up-to-date'
   | 'downloading'
   | 'downloaded'

@@ -19,15 +19,76 @@ class UpdateStateTest {
         assertEquals(setOf("phase", "currentVersion", "currentVersionCode", "downloadedBytes", "totalBytes"), status.keySet())
     }
 
-    @Test fun `repeated checks are idempotent and current release returns up-to-date`() {
-        val state = UpdateState("0.6.4", 16, true)
-        val token = state.beginCheck()!!
+    @Test fun `repeated checks are idempotent and current or older Android release returns up-to-date`() {
+        for ((version, code) in listOf("0.6.3" to 15L, "0.6.4" to 16L)) {
+            val state = UpdateState("0.6.4", 16, true)
+            val token = state.beginCheck()!!
+            assertEquals("checking", state.status().getString("phase"))
+            assertNull(state.beginCheck())
+            assertNull(state.beginDownload())
+            assertTrue(state.checked(token, parseUpdateFixture(updateFixture(version, code))))
+            assertEquals("up-to-date", state.status().getString("phase"))
+            assertNotNull(state.beginCheck())
+        }
+    }
+
+    @Test fun `Windows-only releases stay unavailable for newer same and older versions without stale download metadata`() {
+        for (version in listOf("0.6.3", "0.6.4", "0.6.5")) {
+            val state = available()
+            val download = state.beginDownload()!!
+            state.progress(download, 500)
+            state.failed(download, "下载中断")
+            val token = state.beginCheck()!!
+            assertTrue(state.checked(token, windowsOnly(version)))
+            val status = state.status()
+            assertEquals("unavailable", status.getString("phase"))
+            assertEquals("0.6.4", status.getString("currentVersion"))
+            assertEquals(0L, status.getLong("downloadedBytes"))
+            assertEquals(0L, status.getLong("totalBytes"))
+            assertFalse(status.has("release"))
+            assertFalse(status.has("error"))
+            assertNull(state.selection)
+            assertThrows(IllegalArgumentException::class.java) { state.beginDownload() }
+            assertFalse(state.beginInstall())
+            assertEquals("unavailable", state.status().getString("phase"))
+            assertTrue(state.checked(state.beginCheck()!!, parseUpdateFixture()))
+            assertEquals("available", state.status().getString("phase"))
+        }
+    }
+
+    @Test fun `cancelled and previous check results cannot replace unavailable or restore a stale release`() {
+        val state = available()
+        val old = state.beginCheck()!!
+        state.cancel()
+        val latest = state.beginCheck()!!
+        assertFalse(state.checked(old, windowsOnly("0.6.5")))
         assertEquals("checking", state.status().getString("phase"))
-        assertNull(state.beginCheck())
-        assertNull(state.beginDownload())
-        assertTrue(state.checked(token, null))
-        assertEquals("up-to-date", state.status().getString("phase"))
-        assertNotNull(state.beginCheck())
+        assertTrue(state.checked(latest, windowsOnly("0.6.5")))
+        assertFalse(state.checked(old, parseUpdateFixture()))
+        assertFalse(state.failed(old, "迟到的错误"))
+        assertEquals("unavailable", state.status().getString("phase"))
+        assertFalse(state.status().has("release"))
+        assertFalse(state.status().has("error"))
+        val retry = state.beginCheck()!!
+        assertFalse(state.checked(latest, windowsOnly("0.6.5")))
+        assertTrue(state.checked(retry, parseUpdateFixture()))
+        assertEquals("available", state.status().getString("phase"))
+        assertFalse(state.checked(latest, windowsOnly("0.6.5")))
+        assertEquals("available", state.status().getString("phase"))
+    }
+
+    @Test fun `invalid Android version codes remain errors rather than unavailable`() {
+        for (code in listOf(15L, 16L)) {
+            val state = UpdateState("0.6.4", 16, true)
+            val token = state.beginCheck()!!
+            val failure = assertThrows(IllegalArgumentException::class.java) {
+                state.checked(token, parseUpdateFixture(updateFixture(code = code)))
+            }
+            assertTrue(state.failed(token, failure.message!!))
+            assertEquals("error", state.status().getString("phase"))
+            assertTrue(state.status().getString("error").contains("必须大于当前"))
+            assertFalse(state.status().has("release"))
+        }
     }
 
     @Test fun `available download and installer lifecycle contain no URL hash or filesystem metadata`() {
@@ -68,11 +129,11 @@ class UpdateStateTest {
         val state = UpdateState("0.6.4", 16, true)
         val oldCheck = state.beginCheck()!!
         assertTrue(state.cancel())
-        assertFalse(state.checked(oldCheck, selectedUpdateFixture()))
+        assertFalse(state.checked(oldCheck, parseUpdateFixture()))
         assertFalse(state.failed(oldCheck, "late failure"))
         assertEquals("idle", state.status().getString("phase"))
         val check = state.beginCheck()!!
-        state.checked(check, selectedUpdateFixture())
+        state.checked(check, parseUpdateFixture())
         val oldDownload = state.beginDownload()!!
         state.progress(oldDownload, 1000)
         state.cancel()
@@ -102,11 +163,19 @@ class UpdateStateTest {
         val checkAgain = state.beginCheck()!!
         assertFalse(state.status().has("release"))
         assertFalse(state.status().has("error"))
-        state.checked(checkAgain, selectedUpdateFixture())
+        state.checked(checkAgain, parseUpdateFixture())
         assertEquals("available", state.status().getString("phase"))
     }
 
     private fun available(): UpdateState = UpdateState("0.6.4", 16, true).apply {
-        checked(beginCheck()!!, selectedUpdateFixture())
+        checked(beginCheck()!!, parseUpdateFixture())
+    }
+
+    private fun windowsOnly(version: String): UpdateManifest {
+        val json = updateFixture(version)
+        json.getJSONArray("artifacts").getJSONObject(0)
+            .put("platform", "windows").put("arch", "x64").put("kind", "installer")
+            .remove("versionCode")
+        return parseUpdateFixture(json)
     }
 }

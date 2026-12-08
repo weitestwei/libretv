@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { UpdateStatus } from '@shared/updates'
 
 type BridgeWindow = EventTarget & {
   NativeBridge?: {
@@ -99,6 +100,27 @@ describe('Android bridge document message sessions', () => {
       reply(lastId(), { ok: true, data: { phase: 'unconfigured' } })
       await request
     }
+  })
+
+  it('preserves unavailable update snapshots through the document message transport', async () => {
+    const postMessage = useMessageTransport()
+    const { androidApi } = await import('./androidBridge')
+    const prefix = bridgeWindow.__nativeSessionPrefix!
+    nativeMessage({ type: 'ready', prefix })
+    const unavailable: UpdateStatus = {
+      phase: 'unavailable', currentVersion: '0.6.6', currentVersionCode: 606,
+      downloadedBytes: 0, totalBytes: 0
+    }
+    for (const method of ['status', 'check'] as const) {
+      const request = androidApi.updates[method]()
+      const call = messages(postMessage, 'invoke').at(-1)!
+      expect(call.method).toBe(`updates.${method}`)
+      expect(call.args).toBe('{}')
+      nativeMessage({ type: 'callback', prefix, id: call.id, result: JSON.stringify({ ok: true, data: unavailable }) })
+      await expect(request).resolves.toEqual(unavailable)
+    }
+    expect(nativeInvoke).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('waits for native document handshake and prefers the origin-aware transport to legacy invoke', async () => {

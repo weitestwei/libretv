@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "weitestwei/libretv",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "publishing": "disabled",
   "siteIncluded": true,
   "files": [
@@ -13,7 +13,7 @@
     {
       "path": "android/app/build.gradle.kts",
       "bytes": 5911,
-      "sha256": "8fa3d19759398cfb96f5be50c40bb87207fee53fe792ca2674cbfdc0ba3a5b8f"
+      "sha256": "de21ed23ffda5c55460067419b30b3fdd0f475b2516350364770564441314501"
     },
     {
       "path": "android/app/src/main/AndroidManifest.xml",
@@ -287,8 +287,8 @@
     },
     {
       "path": "android/app/src/main/java/com/libretv/mobile/update/UpdateManager.kt",
-      "bytes": 15614,
-      "sha256": "9a533be65d956fa1113538810c26f79bf1b4b3676da74fd8aa0b303c371db2ad"
+      "bytes": 15504,
+      "sha256": "5dc5e54f009db724c4f51f62256a13ec986735d89d84f00f6fe180ad8b7a609b"
     },
     {
       "path": "android/app/src/main/java/com/libretv/mobile/update/UpdateManifest.kt",
@@ -297,8 +297,8 @@
     },
     {
       "path": "android/app/src/main/java/com/libretv/mobile/update/UpdateState.kt",
-      "bytes": 4404,
-      "sha256": "e278aeb07859259d0b10baafd768896f317ce6c1c94e732f58aa410385eea153"
+      "bytes": 4715,
+      "sha256": "cd16d6172d65e95329011c230eddbc6f180973c189a25afde82afd19613b198b"
     },
     {
       "path": "android/app/src/main/res/drawable/ic_splash_logo.xml",
@@ -507,8 +507,8 @@
     },
     {
       "path": "android/app/src/test/java/com/libretv/mobile/net/DyxiaDiscoveryTest.kt",
-      "bytes": 8537,
-      "sha256": "be6742a50737f1ad60e998591fdac97a10ae80085e7cf57a4db4c049ce57ce83"
+      "bytes": 8706,
+      "sha256": "64cb880d6ee0f637e31cb6738a7cd7614bec7f1a467eab8090e914cf9231ea0b"
     },
     {
       "path": "android/app/src/test/java/com/libretv/mobile/net/DyxiaDohTransportTest.kt",
@@ -572,8 +572,8 @@
     },
     {
       "path": "android/app/src/test/java/com/libretv/mobile/update/UpdateStateTest.kt",
-      "bytes": 5365,
-      "sha256": "edc1579f71f6d017e4f775b453fe0ee154ada475ce1c8dc1160655603efdc8a6"
+      "bytes": 8960,
+      "sha256": "4e3470394df3fb89c30bfd357d377795ea128c85aef000e4ccd6cd55408848fa"
     },
     {
       "path": "android/build.gradle.kts",
@@ -624,18 +624,18 @@
     },
     {
       "path": "docs/index.html",
-      "bytes": 3057,
-      "sha256": "e0d2fefef9bf62e1ea70be6b59aa4dd5ac1fa53cd9b685c4ea51a6b42d9a89c4"
+      "bytes": 3343,
+      "sha256": "433a3dd8d2019b05e8dc16ceae4c58176f63abed83a681e970aa725c669f6669"
     },
     {
       "path": "docs/latest.json",
-      "bytes": 2010,
-      "sha256": "28e9c6b1c9a71ad1940410c62ab7013ee7e26276a62a465c4ab2008a66b69a33"
+      "bytes": 2379,
+      "sha256": "9ea48778dd9d9b8f6b7b21f76f19719a052f8bed32f764c175f0b8c82f79bb07"
     },
     {
       "path": "docs/SHA256SUMS",
-      "bytes": 394,
-      "sha256": "9f3b274ef1b0d7d1e956632b5ae07222dbb83ebebff16d34a401b8a2d6ffa1f7"
+      "bytes": 496,
+      "sha256": "f872d98654639caba09036bbb5ec23faf90b74ce3f059c8e99240d6118aea2a0"
     },
     {
       "path": "electron-builder.yml",
@@ -655,12 +655,12 @@
     {
       "path": "package-lock.json",
       "bytes": 221188,
-      "sha256": "076ec764c5ef0ec90ce2996ed00b549712399de1b5a95565ab8b727c78148310"
+      "sha256": "0fe5ab230e186bb1443787abf1f197a66ac6b2ec753bf8c63b4dd5b770c32a02"
     },
     {
       "path": "package.json",
       "bytes": 3061,
-      "sha256": "2a6c47e97304a26be48e0c3c561a7ff1c8e954cd66ea1a5b1c9446b92687284a"
+      "sha256": "4cff83210f5c5ed636847b4cc6cf53e813de28d4e29665b1546422cfe58c1006"
     },
     {
       "path": "postcss.config.js",
@@ -669,13 +669,13 @@
     },
     {
       "path": "QUALITY_CHECKS.md",
-      "bytes": 27441,
-      "sha256": "a276424f668941d2164ff7daf87e7f2943f264e6aebb7baf771d4a41e3cea288"
+      "bytes": 29543,
+      "sha256": "0dfe6b9ac74c9390858311f7cf9ee1405eccf5fbbea24b2af8969010213f0584"
     },
     {
       "path": "README.md",
-      "bytes": 46386,
-      "sha256": "30aa35a4302829a26a8dcf88155cdc92c9b3931ec693d1145a88dd72b16962ed"
+      "bytes": 46614,
+      "sha256": "8907eeef77d24b9020afaf25cd5d5992740f6b5ff056f8f08308526fbee7f475"
     },
     {
       "path": "scripts/all-pages-shots.cjs",
@@ -1243,9 +1243,14 @@
       "sha256": "c397085825a2394574b4861114391189d392ee709b8e945c6c5b9f7481a727e6"
     },
     {
+      "path": "src/renderer/src/components/settings/UpdateSettingsSection.test.ts",
+      "bytes": 1535,
+      "sha256": "fbd7a65205bf529324a66a2c75785c616a3d7c6f1c415381ebf6467d56baa76e"
+    },
+    {
       "path": "src/renderer/src/components/settings/UpdateSettingsSection.tsx",
-      "bytes": 6640,
-      "sha256": "7c8c4d6d9241a60f5696fd41e428c7a0d38f636697b2706db13e7ae890a2130d"
+      "bytes": 6879,
+      "sha256": "c959dd795f1a365ea93fc18157652a255bde7c88291d64e0982e54e9da049326"
     },
     {
       "path": "src/renderer/src/components/Sidebar.tsx",
@@ -1484,8 +1489,8 @@
     },
     {
       "path": "src/renderer/src/mobile/androidBridge.test.ts",
-      "bytes": 18761,
-      "sha256": "aa0e8199ec854446f1fe93ce304d501b373b9f9dcb7725b331af98ecede3427c"
+      "bytes": 19813,
+      "sha256": "89dc89e647b61dc1fc7605b3c41e6e28877a5d3784ed7140930f701f8748cec3"
     },
     {
       "path": "src/renderer/src/mobile/androidBridge.ts",
@@ -1739,8 +1744,8 @@
     },
     {
       "path": "src/renderer/src/state/updates.test.ts",
-      "bytes": 7259,
-      "sha256": "200f05bb6953cfbe68eff38db4a8661cd5e192adbf519ff86b91700857630b1a"
+      "bytes": 8378,
+      "sha256": "1c6cbae2424441a3cbf2cd140befccbd427568f62328ef1ce559e45205262f84"
     },
     {
       "path": "src/renderer/src/state/updates.ts",
@@ -1789,8 +1794,8 @@
     },
     {
       "path": "src/shared/updates.ts",
-      "bytes": 4876,
-      "sha256": "32cfef5f037a969cd25ca155ebf5fee712f659f798fbd6ac16c14c22e26d2c94"
+      "bytes": 4894,
+      "sha256": "157dde956c7d18fa4eb13d1febc77672f8da1db588ce60320225d1bd074c4e71"
     },
     {
       "path": "src/shared/vod.ts",
@@ -1823,7 +1828,7 @@
       "sha256": "f54494d7c0d14b5f2eab4f422243165ba9bec50e1e71839df5c168988fe2fe31"
     }
   ],
-  "totalBytes": 3963585,
+  "totalBytes": 3974600,
   "excluded": [
     "signing keys and local properties",
     "local environment files",

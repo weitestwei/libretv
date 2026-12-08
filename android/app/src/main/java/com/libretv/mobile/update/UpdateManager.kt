@@ -100,8 +100,7 @@ class UpdateManager private constructor(context: Context) {
                 })
             }
             checkActive(token, UpdatePhase.CHECKING, started, CHECK_TIMEOUT_MS)
-            val update = UpdateManifestParser.selectAndroid(manifest, installed.version, installed.versionCode)
-            synchronized(lock) { state.checked(token, update) }
+            synchronized(lock) { state.checked(token, manifest) }
         } catch (failure: Exception) {
             synchronized(lock) { state.failed(token, errorMessage(failure)) }
         } finally {

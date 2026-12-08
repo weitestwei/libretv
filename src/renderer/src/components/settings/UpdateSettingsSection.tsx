@@ -10,6 +10,7 @@ const labels: Record<UpdatePhase, string> = {
   idle: '检查是否有新版本',
   checking: '正在检查更新…',
   available: '发现新版本',
+  unavailable: '该版本暂未提供 Android 安装包',
   'up-to-date': '当前已是最新版本',
   downloading: '正在下载更新文件…',
   downloaded: '安装包已准备好',
@@ -75,6 +76,9 @@ export default function UpdateSettingsSection(): JSX.Element {
         </div>
         {phase === 'unconfigured' && (
           <p className="text-xs leading-relaxed text-slate-500">此安装包暂未连接更新服务，配置发布站点后即可在这里下载新版。</p>
+        )}
+        {phase === 'unavailable' && (
+          <p className="text-xs leading-relaxed text-slate-500">发布者提供 Android 安装包后，可重新检查更新。</p>
         )}
         {release && (
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-3">

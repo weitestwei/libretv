@@ -25,7 +25,7 @@ function deferred<T>() {
 
 function status(phase: UpdateStatus['phase'] = 'available', version = '0.6.5'): UpdateStatus {
   return {
-    phase, currentVersion: '0.6.4', downloadedBytes: 0, totalBytes: 100,
+    phase, currentVersion: '0.6.4', downloadedBytes: 0, totalBytes: phase === 'unavailable' ? 0 : 100,
     ...(['available', 'downloading', 'downloaded', 'error'].includes(phase) ? {
       release: { version, publishedAt: '2026-12-07T00:00:00.000Z', notes: '更新说明', size: 100 }
     } : {})
@@ -89,6 +89,19 @@ describe('update state response ordering', () => {
     await store.getState().refresh()
     expect(store.getState().error).toBeNull()
     expect(store.getState().status?.error).toBe('安装包摘要不符')
+  })
+
+  it.each(['refresh', 'check'] as const)('replaces stale release and errors with unavailable on %s', async (action) => {
+    store.setState({
+      status: { ...status('error'), downloadedBytes: 40, error: '安装包下载失败' },
+      error: '连接中断'
+    })
+    const unavailable = status('unavailable')
+    mocks[action === 'refresh' ? 'status' : action].mockResolvedValueOnce(unavailable)
+    await store.getState()[action]()
+    expect(store.getState().status).toEqual(unavailable)
+    expect(store.getState().error).toBeNull()
+    expect(store.getState().busy).toBe(false)
   })
 
   it('preserves native reveal semantics against a stale installation snapshot and passes no action arguments', async () => {
@@ -157,6 +170,15 @@ describe('startup update check', () => {
     await startup()
     expect(mocks.toast).toHaveBeenCalledWith('发现新版本 v0.6.5，可在设置 → 在线更新中下载并打开文件位置，手动更新')
     expect(store.getState().status?.verificationNotice).toContain('未验证发布者')
+  })
+
+  it.each(['idle', 'up-to-date', 'unavailable'] as const)('does not notify about an unavailable Android package from %s', async (initialPhase) => {
+    mocks.status.mockResolvedValueOnce(status(initialPhase))
+    mocks.check.mockResolvedValueOnce(status('unavailable'))
+    await startup()
+    expect(store.getState().status).toEqual(status('unavailable'))
+    expect(mocks.check).toHaveBeenCalledTimes(initialPhase === 'unavailable' ? 0 : 1)
+    expect(mocks.toast).not.toHaveBeenCalled()
   })
 
   it('does not check an unconfigured updater', async () => {
