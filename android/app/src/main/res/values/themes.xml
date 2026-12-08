@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.LibreTV" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#07090F</item>
+        <item name="android:statusBarColor">#07090F</item>
+        <item name="android:navigationBarColor">#07090F</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- 启动主题：原生 splash 覆盖 WebView 初始化和 JS 解析阶段 -->
+    <style name="Theme.LibreTV.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#07090F</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.LibreTV</item>
+    </style>
+
+    <style name="Theme.LibreTV.Player" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

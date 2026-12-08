@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "version": "0.6.6",
+  "publishedAt": "2026-12-08T02:27:31.251Z",
+  "notes": "LibreTV 0.6.6\n\nAndroid 电影侠线路刷新改为固定 AliDNS 标准 DNS-over-HTTPS 查询，失败时在同一时间预算内回退到 Google DNS；补充解析、连接、TLS 和响应格式错误提示，继续执行公共网络地址与证书校验。\n\nWindows GitHub 发行版固定读取 GitHub Pages 更新清单，并从本版本 Releases 附件下载。安装版和便携版均为 UNSIGNED-MANUAL，未签名；下载完成后校验大小、SHA-256 和内嵌版本，只打开文件位置，由用户手动安装，不自动执行安装器。\n\n本次公开附件仅包含 Windows x64。Android 正式 APK 仍需在外部受控环境使用独立签名生成，完成后再加入更新清单；本次不公开分发 Debug APK。已安装的 LibreTV GitHub Debug 测试版不能被独立正式签名覆盖，首次安装正式版需卸载该测试版，数据会清空；原包名 com.libretv.mobile 的旧版可以保留。\n\n验证：类型检查、949 项 Vitest、质量工具测试、桌面生产构建、Android 365 项离线测试（363 通过、2 跳过）和 0.6.6/18 GitHub Debug APK 检查通过。未做正式 Android 签名、真机安装升级或用户网络下的电影侠端到端验证。\n",
+  "artifacts": [
+    {
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "installer",
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.6/LibreTV-Setup-0.6.6-windows-x64-UNSIGNED-MANUAL.exe",
+      "sha256": "f9d80b9a51e7008724dcc3ae7abea8860acc3ba3106dc2d4353b529dd2e42f6c",
+      "size": 121820416
+    },
+    {
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "portable",
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.6/LibreTV-Portable-0.6.6-windows-x64-UNSIGNED-MANUAL.exe",
+      "sha256": "0da945742a95a60e560a8be0fba78cc6df39245d2bd7d73ed5c946d4b184e777",
+      "size": 110852704
+    }
+  ]
+}

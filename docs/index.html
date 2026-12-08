@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>LibreTV 0.6.6 下载</title>
+<style>html{color-scheme:light;background:#fff}body{font:16px/1.6 system-ui,sans-serif;max-width:900px;margin:3rem auto;padding:0 1rem;color:#182334;background:#fff}a{color:#0756ba}li{margin:1rem 0}code{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f8;padding:1rem;border-radius:8px}small{color:#4b5563}</style></head>
+<body><h1>LibreTV 0.6.6</h1><p>发布时间：2026-12-08T02:27:31.251Z</p>
+<p><strong>Windows 未签名手动安装（UNSIGNED-MANUAL）</strong>：请下载后核对 SHA-256，再手动安装。本版本不自动安装 Windows 更新。</p>
+<ul><li><a href="https://github.com/weitestwei/libretv/releases/download/v0.6.6/LibreTV-Setup-0.6.6-windows-x64-UNSIGNED-MANUAL.exe" download>Windows x64 安装版（未签名，手动安装）</a> · 121820416 bytes<br><small>SHA-256: <code>f9d80b9a51e7008724dcc3ae7abea8860acc3ba3106dc2d4353b529dd2e42f6c</code></small></li>
+<li><a href="https://github.com/weitestwei/libretv/releases/download/v0.6.6/LibreTV-Portable-0.6.6-windows-x64-UNSIGNED-MANUAL.exe" download>Windows x64 便携版（未签名，手动安装）</a> · 110852704 bytes<br><small>SHA-256: <code>0da945742a95a60e560a8be0fba78cc6df39245d2bd7d73ed5c946d4b184e777</code></small></li></ul><p><a href="./SHA256SUMS">SHA256SUMS</a> · <a href="./latest.json">版本清单</a></p>
+<p>Android 正式 APK 尚未准备，本页暂不提供 Android 下载。</p>
+<h2>更新说明</h2><pre>LibreTV 0.6.6
+
+Android 电影侠线路刷新改为固定 AliDNS 标准 DNS-over-HTTPS 查询，失败时在同一时间预算内回退到 Google DNS；补充解析、连接、TLS 和响应格式错误提示，继续执行公共网络地址与证书校验。
+
+Windows GitHub 发行版固定读取 GitHub Pages 更新清单，并从本版本 Releases 附件下载。安装版和便携版均为 UNSIGNED-MANUAL，未签名；下载完成后校验大小、SHA-256 和内嵌版本，只打开文件位置，由用户手动安装，不自动执行安装器。
+
+本次公开附件仅包含 Windows x64。Android 正式 APK 仍需在外部受控环境使用独立签名生成，完成后再加入更新清单；本次不公开分发 Debug APK。已安装的 LibreTV GitHub Debug 测试版不能被独立正式签名覆盖，首次安装正式版需卸载该测试版，数据会清空；原包名 com.libretv.mobile 的旧版可以保留。
+
+验证：类型检查、949 项 Vitest、质量工具测试、桌面生产构建、Android 365 项离线测试（363 通过、2 跳过）和 0.6.6/18 GitHub Debug APK 检查通过。未做正式 Android 签名、真机安装升级或用户网络下的电影侠端到端验证。
+</pre>
+<p>便携版请先退出旧版本再手动使用新版本。</p>
+</body></html>

@@ -1,0 +1,717 @@
+import { useEffect, useRef, useState } from 'react'
+import Artplayer from 'artplayer'
+import Hls from 'hls.js'
+import mpegts from 'mpegts.js'
+import { createFlvSession, type FlvSession } from '../lib/flvSession'
+import { registerPlayerControls, type PlayerControls, type PlayerSnapshot } from '../lib/playerBus'
+import type { VideoFit } from '../lib/prefs'
+import { cx } from '../lib/utils'
+import { createPlaybackCacheClient } from '../lib/playbackCache'
+import type { VideoCacheStatus } from '@shared/types'
+
+export interface PlayerProps {
+  /** 经本地代理的播放地址 */
+  url: string
+  /** 播放地址背后的原始 m3u8（用于拖动进度条时预热目标分片） */
+  mediaUrl?: string
+  title?: string
+  /** 上次播放位置（秒） */
+  startAt?: number
+  /** 是否直播模式（禁用进度记忆，自动低延迟） */
+  live?: boolean
+  /** 播放进度回调（节流后大约每 5 秒一次 + 暂停/结束时；force 用于隐私模式立即落盘） */
+  onProgress?: (position: number, duration: number, force?: boolean) => void
+  /** Reload current details and resolve a fresh short-lived URL after a fatal error. */
+  onRefresh?: (position: number, duration: number, automatic: boolean) => void
+  /** 播放结束（点播） */
+  onEnded?: () => void
+  /** 自定义插片：下一集按钮 */
+  onNext?: () => void
+  hasNext?: boolean
+  className?: string
+  /** 初始倍速（默认 1） */
+  rate?: number
+  /** 主题色（控制栏强调色） */
+  theme?: string
+  /** 画面缩放模式：适应 / 铺满 / 拉伸 / 原始 */
+  fit?: VideoFit
+}
+
+/** 用 WeakMap 挂载 hls / mpegts 实例，避免改动 Artplayer 类型 */
+const hlsStore = new WeakMap<Artplayer, Hls>()
+const flvStore = new WeakMap<Artplayer, FlvSession>()
+
+type MediaState = 'loading' | 'buffering' | 'ready' | 'error'
+
+/** 从（可能是本地代理的）播放地址推断真实容器类型 */
+function mediaTypeOf(url: string): 'flv' | 'm3u8' | 'mp4' {
+  let target = url
+  try {
+    const parsed = new URL(url)
+    target = parsed.searchParams.get('url') ?? url
+  } catch {
+    /* 非标准地址按原字符串判断 */
+  }
+  const path = target.split('?')[0].toLowerCase()
+  if (/\.flv$/.test(path)) return 'flv'
+  if (/\.(mp4|m4v|webm|mkv|mov)$/.test(path)) return 'mp4'
+  return 'm3u8'
+}
+
+function destroyExtra(art: Artplayer): void {
+  const hls = hlsStore.get(art)
+  if (hls) {
+    try {
+      hls.destroy()
+    } catch {
+      /* ignore */
+    }
+    hlsStore.delete(art)
+  }
+  const flv = flvStore.get(art)
+  if (flv) {
+    flvStore.delete(art)
+    flv.destroy()
+  }
+}
+
+/** ArtPlayer 自定义类型：m3u8（hls.js） */
+function playM3u8(
+  video: HTMLVideoElement,
+  url: string,
+  art: Artplayer,
+  live = false,
+  onState?: (state: MediaState) => void,
+  onRefresh?: () => void
+): void {
+  destroyExtra(art)
+  if (Hls.isSupported()) {
+    const hls = new Hls({
+      // 点播：拉长向前缓冲，把源站抖动吸收在后台
+      // 直播：只保留较短的缓冲，并贴近直播边缘启动，避免开台先等 30~50 秒
+      ...(live
+        ? {
+            liveSyncDurationCount: 2,
+            liveMaxLatencyDurationCount: 5,
+            maxBufferLength: 18,
+            maxMaxBufferLength: 36,
+            backBufferLength: 20,
+            lowLatencyMode: false,
+            // 直播没有后端预取，让 hls.js 提前拉下一片
+            startFragPrefetch: true
+          }
+        : {
+            maxBufferLength: 90,
+            maxMaxBufferLength: 180,
+            maxBufferSize: 96 * 1024 * 1024,
+            backBufferLength: 30,
+            // 点播由主进程代理统一预取，避免两层预取抢同一条带宽
+            startFragPrefetch: false
+          }),
+      // 拖动后优先拉取目标分片，避免先补齐中间空洞再出画面
+      testBandwidth: false,
+      maxBufferHole: 0.5,
+      nudgeMaxRetry: 5,
+      // 分片加载：给慢分片更长的耐心 + 自动重试（源站慢/闪断时不要立刻放弃）
+      fragLoadingTimeOut: 30000,
+      fragLoadingMaxRetry: 6,
+      fragLoadingRetryDelay: 800,
+      fragLoadingMaxRetryTimeout: 12000,
+      manifestLoadingTimeOut: 20000,
+      manifestLoadingMaxRetry: 4,
+      levelLoadingTimeOut: 20000,
+      levelLoadingMaxRetry: 4,
+      enableWorker: true
+    })
+    hls.loadSource(url)
+    hls.attachMedia(video)
+    hlsStore.set(art, hls)
+
+    let mediaRecoveries = 0
+    let networkRecoveries = 0
+    // 请求成功不等于画面已恢复；持续推进十秒后才重置恢复次数。
+    let stableSince = 0
+    let lastTime = video.currentTime
+    const onProgress = (): void => {
+      const current = video.currentTime
+      if (!video.paused && !video.seeking && current > lastTime && current - lastTime < 2) {
+        stableSince ||= Date.now()
+        if (Date.now() - stableSince >= 10000) {
+          networkRecoveries = 0
+          mediaRecoveries = 0
+        }
+      } else {
+        stableSince = 0
+      }
+      lastTime = current
+    }
+    const resetStable = (): void => { stableSince = 0 }
+    video.addEventListener('timeupdate', onProgress)
+    video.addEventListener('waiting', resetStable)
+    video.addEventListener('seeking', resetStable)
+    hls.on(Hls.Events.DESTROYING, () => {
+      video.removeEventListener('timeupdate', onProgress)
+      video.removeEventListener('waiting', resetStable)
+      video.removeEventListener('seeking', resetStable)
+    })
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      if (!data.fatal) return
+      switch (data.type) {
+        case Hls.ErrorTypes.NETWORK_ERROR:
+          if (!live && onRefresh) {
+            // A stale token needs fresh catalog/HTML resolution, not startLoad on the same URL.
+            hls.destroy()
+            hlsStore.delete(art)
+            onState?.('error')
+            onRefresh()
+            break
+          }
+          // 网络错误（含 404 分片）：有限次重试加载，避免无限循环
+          if (++networkRecoveries <= 3) {
+            hls.startLoad()
+          } else {
+            hls.destroy()
+            hlsStore.delete(art)
+            onState?.('error')
+            art.notice.show = '播放失败：网络无法连接，请切换线路'
+          }
+          break
+        case Hls.ErrorTypes.MEDIA_ERROR:
+          // 解码错误：recoverMediaError 最多尝试 2 次，之后换源提示
+          if (++mediaRecoveries <= 2) {
+            hls.recoverMediaError()
+          } else {
+            hls.destroy()
+            hlsStore.delete(art)
+            onState?.('error')
+            art.notice.show = '播放失败：视频编码异常，请切换线路'
+          }
+          break
+        default:
+          hls.destroy()
+          hlsStore.delete(art)
+          onState?.('error')
+          art.notice.show = '播放失败：视频源不可用'
+          break
+      }
+    })
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = url
+  } else {
+    onState?.('error')
+    art.notice.show = '当前环境不支持 HLS 播放'
+  }
+}
+
+/** ArtPlayer 自定义类型：flv（mpegts.js，直播场景） */
+function playFlv(
+  video: HTMLVideoElement,
+  url: string,
+  art: Artplayer,
+  onState?: (state: MediaState) => void
+): void {
+  if (art.isDestroy) return
+  destroyExtra(art)
+  if (!mpegts.isSupported()) {
+    onState?.('error')
+    art.notice.show = '当前环境不支持 FLV 播放'
+    return
+  }
+
+  const session: FlvSession = createFlvSession({
+    createPlayer: () =>
+      mpegts.createPlayer(
+        { type: 'flv', url, isLive: true },
+        {
+          enableWorker: true,
+          liveBufferLatencyChasing: true,
+          liveBufferLatencyMaxLatency: 3,
+          liveBufferLatencyMinRemain: 1,
+          lazyLoad: false
+        }
+      ),
+    attachPlayer: (player) => player.attachMediaElement(video),
+    errorEvent: mpegts.Events.ERROR,
+    isActive: () => !art.isDestroy && flvStore.get(art) === session,
+    onRetry: (attempt) => {
+      onState?.('buffering')
+      art.notice.show = `直播流中断，正在重连（${attempt}/2）…`
+    },
+    onError: () => {
+      onState?.('error')
+      art.notice.show = '直播流加载失败，请切换频道'
+    }
+  })
+  flvStore.set(art, session)
+  session.start()
+}
+
+export default function Player({
+  url,
+  mediaUrl,
+  title,
+  startAt = 0,
+  live = false,
+  onProgress,
+  onRefresh,
+  onEnded,
+  onNext,
+  hasNext,
+  className,
+  rate = 1,
+  theme = '#e44c34',
+  fit = 'contain'
+}: PlayerProps): JSX.Element {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const artRef = useRef<Artplayer | null>(null)
+  const startedRef = useRef(false)
+  const [mediaState, setMediaState] = useState<MediaState>('loading')
+  const [cacheStatus, setCacheStatus] = useState<VideoCacheStatus | null>(null)
+  const fitRef = useRef<VideoFit>(fit)
+  fitRef.current = fit
+  /** 已预热过的 seek 位置，避免拖动过程中重复发 IPC */
+  const lastWarmRef = useRef(0)
+
+  // 回调引用，避免重建播放器
+  const cbRef = useRef({ onProgress, onRefresh, onEnded, onNext, hasNext })
+  cbRef.current = { onProgress, onRefresh, onEnded, onNext, hasNext }
+
+  useEffect(() => {
+    if (!containerRef.current) return
+    let disposed = false
+    startedRef.current = false
+    setMediaState('loading')
+    const updateState = (state: MediaState): void => {
+      if (!disposed) setMediaState(state)
+    }
+
+    const type = mediaTypeOf(url)
+    let resumePending = !live && startAt > 3
+    const art = new Artplayer({
+      container: containerRef.current,
+      url,
+      type,
+      customType: {
+        m3u8: (video, source, instance) => playM3u8(video, source, instance, live, updateState,
+          cbRef.current.onRefresh ? () => requestRefresh(true) : undefined),
+        flv: (video, source, instance) => playFlv(video, source, instance, updateState)
+      },
+      autoplay: true,
+      muted: false,
+      autoSize: false,
+      autoMini: false,
+      fullscreen: true,
+      fullscreenWeb: true,
+      pip: true,
+      setting: true,
+      playbackRate: true,
+      aspectRatio: false,
+      screenshot: false,
+      hotkey: true,
+      theme,
+      volume: 0.8,
+      flip: false,
+      lock: !live,
+      fastForward: true,
+      // 播放位置由应用的 startAt 恢复，避免 Artplayer 内部存储绕过应用设置。
+      autoPlayback: false,
+      airplay: false,
+      playsInline: true,
+      lang: 'zh-cn'
+    })
+
+    artRef.current = art
+    let refreshRequested = false
+    const requestRefresh = (automatic: boolean): void => {
+      if (disposed || live || refreshRequested || !cbRef.current.onRefresh) return
+      refreshRequested = true
+      const position = resumePending ? startAt : art.currentTime
+      cbRef.current.onRefresh(position, art.duration, automatic)
+    }
+    setCacheStatus(null)
+    const cacheClient = !live && type === 'm3u8'
+      ? createPlaybackCacheClient(
+          window.libretv.vod, url, startAt,
+          () => resumePending ? startAt : art.currentTime,
+          (status) => { if (!disposed) setCacheStatus(status) }
+        )
+      : undefined
+    const cacheTimer = cacheClient ? window.setInterval(() => { void cacheClient.update() }, 2000) : 0
+
+    const applyFit = (value: VideoFit): void => {
+      try {
+        art.video.style.objectFit = value
+        art.video.style.width = '100%'
+        art.video.style.height = '100%'
+      } catch {
+        /* 播放器尚未挂载 video */
+      }
+    }
+    applyFit(fitRef.current)
+
+    const readSnapshot = (): PlayerSnapshot => {
+      let position = 0
+      let duration = 0
+      let wasPlaying = false
+      let muted = false
+      let volume = 0.8
+      try {
+        position = art.currentTime ?? 0
+        duration = art.duration ?? 0
+        wasPlaying = !art.video.paused && !art.video.ended
+        muted = Boolean(art.muted)
+        volume = art.volume ?? 0.8
+      } catch {
+        /* 播放器尚未 ready 时使用安全默认值 */
+      }
+      return { position, duration, wasPlaying, muted, volume, live }
+    }
+
+    const report = (force = false): void => {
+      if (disposed || live) return
+      const pos = art.currentTime ?? 0
+      const dur = art.duration ?? 0
+      cbRef.current.onProgress?.(pos, dur, force)
+    }
+
+    const controls: PlayerControls = {
+      pauseAndSnapshot: () => {
+        const snap = readSnapshot()
+        try {
+          art.pause()
+        } catch {
+          /* ignore */
+        }
+        report(true)
+        return snap
+      },
+      pause: () => {
+        try {
+          art.pause()
+        } catch {
+          /* ignore */
+        }
+        report(true)
+      },
+      resume: (snap) => {
+        if (disposed || !snap?.wasPlaying) return
+        try {
+          art.muted = snap.muted
+          art.volume = snap.volume
+          // 直播暂停后恢复时回到直播边缘，避免落后几分钟
+          if (live) {
+            const duration = art.duration
+            if (Number.isFinite(duration) && duration > 1) art.currentTime = duration - 1
+          }
+          void Promise.resolve(art.play()).catch(() => undefined)
+        } catch {
+          /* ignore */
+        }
+      },
+      setVideoVisible: (visible) => {
+        try {
+          art.video.style.visibility = visible ? '' : 'hidden'
+        } catch {
+          /* ignore */
+        }
+      },
+      forceReport: () => report(true),
+      restoreFullscreen: () => {
+        try {
+          art.fullscreen = true
+        } catch {
+          /* 浏览器可能拒绝非用户手势触发的全屏，忽略即可 */
+        }
+      }
+    }
+    const unregisterControls = registerPlayerControls(controls)
+
+    art.on('ready', () => {
+      if (disposed) return
+      applyFit(fitRef.current)
+      updateState('ready')
+      if (!live && startAt > 3) {
+        try {
+          art.currentTime = startAt
+        } catch {
+          /* ignore */
+        }
+      }
+      resumePending = false
+      if (!live && rate !== 1) {
+        try {
+          art.playbackRate = rate
+        } catch {
+          /* ignore */
+        }
+      }
+    })
+
+    /** 直播：跳回直播边缘（播放列表窗口末尾） */
+    const goLive = (): void => {
+      if (disposed || art.isDestroy) return
+      try {
+        const duration = art.duration
+        if (Number.isFinite(duration) && duration > 1) art.currentTime = Math.max(0, duration - 1)
+        void Promise.resolve(art.play()).catch(() => undefined)
+        art.notice.show = '已回到直播'
+      } catch {
+        /* ignore */
+      }
+    }
+
+    if (live) {
+      // 直播的总时长只是当前播放列表窗口（常见 30~50s），进度条会误导用户
+      try {
+        art.controls.remove('progress')
+        art.controls.remove('time')
+        art.controls.remove('fastForward')
+        art.controls.remove('playbackRate')
+      } catch {
+        /* ignore */
+      }
+      const hideProgressBar = (): void => {
+        containerRef.current?.querySelectorAll<HTMLElement>('.art-progress').forEach((element) => {
+          element.style.display = 'none'
+        })
+      }
+      hideProgressBar()
+      art.on('ready', hideProgressBar)
+      art.controls.add({
+        name: 'live-badge',
+        position: 'left',
+        index: 10,
+        html: '<span style="display:inline-flex;align-items:center;gap:5px;padding:0 8px;font-size:11px;font-weight:600;letter-spacing:.08em;color:#6ee7b7"><i style="width:6px;height:6px;border-radius:9999px;background:#34d399;display:inline-block"></i>LIVE</span>'
+      })
+      art.controls.add({
+        name: 'live-edge',
+        position: 'right',
+        index: 70,
+        html: '<span style="font-size:12px">回到直播</span>',
+        click: goLive
+      })
+    }
+
+    // 直播看门狗：画面超过 10 秒没有推进时自动跳回直播边缘，
+    // 避免源站窗口滚动/短暂断流后播放器一直停在“缓冲中”
+    let lastLiveTime = 0
+    let lastLiveAt = Date.now()
+    let liveStallAttempts = 0
+    const liveWatchdog = live
+      ? window.setInterval(() => {
+          if (disposed || !art.video || art.video.paused || art.video.ended) return
+          if (art.currentTime > lastLiveTime + 0.25) {
+            lastLiveTime = art.currentTime
+            lastLiveAt = Date.now()
+            liveStallAttempts = 0
+            return
+          }
+          if (Date.now() - lastLiveAt > 12000) {
+            // 连续两次跳直播边缘仍无进展，说明源站窗口/网络有问题，停止反复跳转
+            if (liveStallAttempts < 2) {
+              liveStallAttempts += 1
+              goLive()
+            } else if (liveStallAttempts === 2) {
+              liveStallAttempts += 1
+              art.notice.show = '直播源响应缓慢，可切换频道'
+            }
+            lastLiveAt = Date.now()
+          }
+        }, 2500)
+      : 0
+
+    let lastVodTime = 0
+    let lastVodAdvance = Date.now()
+    let vodStableSince = 0
+    let vodStallAttempts = 0
+    const vodWatchdog = !live && type === 'm3u8' ? window.setInterval(() => {
+      if (disposed || art.isDestroy || art.video.paused || art.video.ended || art.video.seeking) {
+        lastVodAdvance = Date.now()
+        vodStableSince = 0
+        return
+      }
+      const now = Date.now()
+      const current = art.currentTime
+      if (current > lastVodTime + 0.25) {
+        if (current - lastVodTime < 5) vodStableSince ||= now
+        else vodStableSince = 0
+        if (vodStableSince && now - vodStableSince >= 15000) vodStallAttempts = 0
+        lastVodTime = current
+        lastVodAdvance = now
+        return
+      }
+      if (now - lastVodAdvance < 15000) return
+      const hls = hlsStore.get(art)
+      if (hls && vodStallAttempts < 2) {
+        vodStallAttempts += 1
+        // 恢复分片加载而不重建视频元素，保留进度和已缓存内容。
+        hls.startLoad(current)
+        art.notice.show = `网络波动，正在继续加载（${vodStallAttempts}/2）…`
+      } else if (vodStallAttempts === 2) {
+        vodStallAttempts += 1
+        art.notice.show = '源站持续响应缓慢，可暂停等待缓存或切换线路'
+        requestRefresh(true)
+      }
+      vodStableSince = 0
+      lastVodAdvance = now
+    }, 2500) : 0
+
+    // 每 5 秒保存一次进度
+    const timer = window.setInterval(() => {
+      if (!disposed && !live && !art.video.paused && art.currentTime > 0) report()
+    }, 5000)
+
+    art.on('video:timeupdate', () => {
+      if (!startedRef.current && art.currentTime > 0.5) startedRef.current = true
+    })
+
+    // 拖动进度条过程中就预热目标位置：松手时目标分片往往已经在本地缓存里。
+    // ArtPlayer 的内置进度条会在拖动时修改 video.currentTime，这里用 seeking 事件兜底，
+    // 同时节流，避免快速拖动时刷出大量 IPC。
+    const warmSeek = (position: number): void => {
+      if (disposed || live || !mediaUrl) return
+      if (!Number.isFinite(position) || position < 5) return
+      // 1.5 秒内的重复请求没有意义（源站一旦开始下载就会持续）
+      if (Math.abs(position - lastWarmRef.current) < 1.5) return
+      lastWarmRef.current = position
+      void window.libretv.vod.warmSeek({ mediaUrl, position }).catch(() => undefined)
+    }
+    art.on('video:seeking', () => {
+      try {
+        lastVodTime = art.video.currentTime
+        lastVodAdvance = Date.now()
+        vodStableSince = 0
+        void cacheClient?.update()
+        warmSeek(art.video.currentTime)
+      } catch {
+        /* ignore */
+      }
+    })
+    // 部分播放器内核拖动时只触发 progress 事件（未真正 seek），一并覆盖
+    const video = art.video
+    const onVideoProgress = (): void => {
+      try {
+        if (disposed || !video.seeking) return
+        warmSeek(video.currentTime)
+      } catch {
+        /* ignore */
+      }
+    }
+    video.addEventListener('progress', onVideoProgress)
+
+    art.on('video:waiting', () => updateState('buffering'))
+    art.on('video:stalled', () => updateState('buffering'))
+    art.on('video:playing', () => updateState('ready'))
+    art.on('video:canplay', () => updateState('ready'))
+    art.on('video:error', () => {
+      updateState('error')
+      requestRefresh(true)
+    })
+    // 暂停/结束时强制落盘，保证隐私模式进入瞬间的位置准确
+    art.on('video:pause', () => report(true))
+    art.on('video:ended', () => {
+      if (disposed) return
+      if (live) {
+        // 直播列表窗口播到末尾不是“播完”，回到直播边缘继续
+        goLive()
+        return
+      }
+      report(true)
+      cbRef.current.onEnded?.()
+    })
+
+    // 下一集按钮
+    if (!live) {
+      art.controls.add({
+        name: 'next',
+        position: 'right',
+        html: '<span style="font-size:12px">下一集</span>',
+        click: () => cbRef.current.onNext?.()
+      })
+    }
+
+    const dispose = (): void => {
+      if (disposed) return
+      disposed = true
+      window.clearInterval(timer)
+      if (cacheTimer) window.clearInterval(cacheTimer)
+      cacheClient?.close()
+      if (vodWatchdog) window.clearInterval(vodWatchdog)
+      if (liveWatchdog) window.clearInterval(liveWatchdog)
+      unregisterControls()
+      video.removeEventListener('progress', onVideoProgress)
+      destroyExtra(art)
+      if (artRef.current === art) artRef.current = null
+    }
+    art.on('destroy', dispose)
+
+    return () => {
+      dispose()
+      try {
+        if (!art.isDestroy) art.destroy(false)
+      } catch {
+        /* ignore */
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url, mediaUrl, live])
+
+  // 画面比例切换不重建播放器，只改 video 的 object-fit
+  useEffect(() => {
+    const art = artRef.current
+    if (!art) return
+    try {
+      art.video.style.objectFit = fit
+      art.video.style.width = '100%'
+      art.video.style.height = '100%'
+    } catch {
+      /* ignore */
+    }
+  }, [fit])
+
+  return (
+    <div className={cx('relative', className)}>
+      <div ref={containerRef} className="player-shell h-full w-full" title={title} />
+      {!live && cacheStatus && cacheStatus.state !== 'idle' && (
+        <div className="pointer-events-none absolute bottom-14 left-3 z-[6] max-w-[90%] rounded-md bg-black/50 px-2 py-1 text-[11px] text-white/75" role="status">
+          {cacheStatus.state === 'complete'
+            ? '已缓存至片尾'
+            : cacheStatus.state === 'error'
+              ? '后台缓存暂不可用，正在按需播放'
+              : `已缓存至 ${Math.floor(cacheStatus.cachedUntil / 60)}:${String(Math.floor(cacheStatus.cachedUntil % 60)).padStart(2, '0')}${cacheStatus.state === 'limited' ? ' · 已达缓存或空间上限' : ' · 持续缓存中'}`}
+        </div>
+      )}
+      {mediaState !== 'ready' && (
+        <div className="pointer-events-none absolute inset-0 z-[5] flex flex-col items-center justify-center gap-3 bg-ink-1000/45 backdrop-blur-[1.5px]">
+          <span className="player-buffer" aria-hidden>
+            {Array.from({ length: 5 }).map((_, index) => (
+              <span
+                key={index}
+                style={{
+                  animationDelay: `${index * 0.11}s`,
+                  animationDuration: `${0.62 + (index % 2) * 0.18}s`
+                }}
+              />
+            ))}
+          </span>
+          <span className="text-[11px] font-medium tracking-[0.16em] text-white/70">
+            {mediaState === 'loading'
+              ? '正在载入视频…'
+              : mediaState === 'error'
+                ? '播放失败，请切换线路或返回重试'
+                : '缓冲中…'}
+          </span>
+          {mediaState === 'error' && !live && onRefresh && (
+            <button
+              className="pointer-events-auto rounded-full bg-white/15 px-4 py-2 text-xs text-white"
+              onClick={() => {
+                const art = artRef.current
+                if (art) onRefresh(art.currentTime || startAt, art.duration, false)
+              }}
+            >刷新播放地址并重试</button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

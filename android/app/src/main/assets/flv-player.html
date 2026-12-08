@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src http: https:; media-src blob:; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>LibreTV Live</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      video {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #000;
+      }
+      #tip {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+        font: 14px system-ui, sans-serif;
+        background: #000;
+      }
+      #tip::after {
+        content: '';
+        width: 14px;
+        height: 14px;
+        margin-left: 8px;
+        border: 2px solid rgba(59, 157, 255, 0.25);
+        border-top-color: #3b9dff;
+        border-radius: 999px;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      #fit {
+        position: fixed;
+        top: 14px;
+        right: 14px;
+        z-index: 5;
+        padding: 7px 13px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 999px;
+        color: #e2e8f0;
+        background: rgba(8, 12, 20, 0.72);
+        font: 12px system-ui, sans-serif;
+        backdrop-filter: blur(10px);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="tip">正在连接直播流…</div>
+    <video id="v" controls autoplay playsinline></video>
+    <button id="fit" type="button">适应</button>
+    <!-- mpegts.js 由构建脚本拷贝到 assets/mpegts.min.js（离线可用） -->
+    <script src="./mpegts.min.js"></script>
+    <script>
+      ;(function () {
+        var video = document.getElementById('v')
+        var fit = document.getElementById('fit')
+        var modes = [
+          ['contain', '适应'],
+          ['cover', '铺满'],
+          ['fill', '拉伸']
+        ]
+        var index = Number(localStorage.getItem('libretv.flv.fit') || 0)
+        if (!isFinite(index) || index < 0 || index >= modes.length) index = 0
+        function applyFit() {
+          video.style.objectFit = modes[index][0]
+          fit.textContent = modes[index][1]
+          localStorage.setItem('libretv.flv.fit', String(index))
+        }
+        fit.addEventListener('click', function () {
+          index = (index + 1) % modes.length
+          applyFit()
+        })
+        applyFit()
+      })()
+
+      window.__startFlv = function (url, referer, userAgent) {
+        var tip = document.getElementById('tip')
+        var video = document.getElementById('v')
+        if (!window.mpegts || !mpegts.isSupported()) {
+          tip.textContent = '当前 WebView 不支持 FLV 播放'
+          return
+        }
+        var headers = {}
+        if (referer) headers.Referer = referer
+        if (userAgent) headers['User-Agent'] = userAgent
+        var retries = 0
+
+        function start() {
+          try {
+            var player = mpegts.createPlayer(
+              { type: 'flv', url: url, isLive: true },
+              {
+                // 请求留在页面线程，由宿主 WebViewClient 交给原生 NetworkPolicy。
+                enableWorker: false,
+                liveBufferLatencyChasing: true,
+                liveBufferLatencyMaxLatency: 3,
+                liveBufferLatencyMinRemain: 1,
+                lazyLoad: false,
+                headers: headers
+              }
+            )
+            player.attachMediaElement(video)
+            player.load()
+            player.play().catch(function () {})
+            tip.style.display = 'none'
+            player.on(mpegts.Events.ERROR, function () {
+              try {
+                player.destroy()
+              } catch (e) {}
+              if (retries < 2) {
+                retries += 1
+                tip.style.display = 'flex'
+                tip.textContent = '直播流中断，正在重连（' + retries + '/2）…'
+                setTimeout(start, 1200 * retries)
+                return
+              }
+              tip.style.display = 'flex'
+              tip.textContent = '直播流加载失败，可返回重试'
+            })
+          } catch (e) {
+            tip.style.display = 'flex'
+            tip.textContent = 'FLV 播放失败：' + (e && e.message ? e.message : e)
+          }
+        }
+
+        start()
+      }
+    </script>
+  </body>
+</html>

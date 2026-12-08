@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark" />
+    <title>LibreTV</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #07090f;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        overflow: hidden;
+        font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+        color: #dbe4f5;
+        background:
+          radial-gradient(520px 260px at 18% 0%, rgba(59, 157, 255, 0.16), transparent 70%),
+          radial-gradient(460px 240px at 92% 100%, rgba(139, 92, 246, 0.12), transparent 70%),
+          #07090f;
+        user-select: none;
+        -webkit-app-region: drag;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+      }
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 56px;
+        height: 40px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #3b9dff, #22d3ee);
+        box-shadow: 0 12px 34px rgba(59, 157, 255, 0.28);
+      }
+      .mark svg {
+        width: 24px;
+        height: 24px;
+      }
+      .name {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        line-height: 1.15;
+      }
+      .sub {
+        margin-top: 4px;
+        font-size: 11.5px;
+        letter-spacing: 0.1em;
+        color: #7d8aa5;
+      }
+      .bar {
+        width: 184px;
+        height: 3px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .bar::after {
+        content: '';
+        display: block;
+        width: 42%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #3b9dff, #22d3ee);
+        animation: boot-slide 1.15s ease-in-out infinite;
+      }
+      .hint {
+        font-size: 11px;
+        color: #5b6880;
+      }
+      @keyframes boot-slide {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(350%);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="logo">
+      <div class="mark">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M8 5.5v13l10-6.5-10-6.5Z" fill="#06101f" />
+        </svg>
+      </div>
+      <div>
+        <div class="name">LibreTV</div>
+        <div class="sub">正在启动</div>
+      </div>
+    </div>
+    <div class="bar"></div>
+    <div class="hint">首次启动稍慢，请稍候</div>
+  </body>
+</html>

@@ -1,0 +1,77 @@
+{
+  "name": "libretv-desktop",
+  "version": "0.6.6",
+  "description": "LibreTV Desktop - 独立影视聚合客户端（苹果CMS 点播 + IPTV 直播）",
+  "author": "LibreTV Desktop contributors",
+  "license": "AGPL-3.0-only",
+  "main": "./out/main/index.js",
+  "engines": {
+    "node": "^24.19.0",
+    "npm": "^11.17.0"
+  },
+  "packageManager": "npm@11.17.0",
+  "allowScripts": {
+    "electron@45.4.1": true,
+    "electron-winstaller@5.4.0": true,
+    "fsevents@2.3.3": true
+  },
+  "scripts": {
+    "postinstall": "install-electron",
+    "verify": "node scripts/check-quality.mjs",
+    "verify:github": "node scripts/check-quality.mjs --distribution github",
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview",
+    "build": "electron-vite build",
+    "build:android:web": "node scripts/build-android-web.mjs",
+    "build:android": "node scripts/build-android-debug.mjs",
+    "build:android:github": "node scripts/build-android-debug.mjs --distribution github",
+    "build:android:release": "node scripts/build-android-release.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:quality": "node --test scripts/check-quality.test.mjs scripts/release-targets.test.mjs scripts/build-windows.test.mjs scripts/verify-release.test.mjs scripts/prepare-update.test.mjs scripts/prepare-github-source.test.mjs",
+    "release:prepare-update": "node scripts/prepare-update.mjs",
+    "release:prepare-github-source": "node scripts/prepare-github-source.mjs",
+    "preview:offline": "node scripts/preview-offline.cjs",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
+    "test:android": "cd android && gradlew.bat testDebugUnitTest",
+    "test:android:integration": "cd android && gradlew.bat testDebugUnitTest -PincludeNetworkTests=true",
+    "test:android:e2e": "node scripts/android-e2e.cjs",
+    "build:win": "node scripts/build-windows.mjs --unsigned",
+    "build:win:github": "node scripts/build-windows.mjs --unsigned-manual",
+    "build:win:release": "node scripts/build-windows.mjs --release",
+    "bench:channel": "node scripts/channel-bench.mjs",
+    "bench:blueray": "node scripts/blueray-probe.mjs",
+    "bench:source": "node scripts/source-bench.mjs",
+    "bench:line": "node scripts/line-bench.mjs"
+  },
+  "overrides": {
+    "app-builder-lib@26.18.0": {
+      "minimatch@^10.2.5": "11.0.9"
+    },
+    "@electron/universal@2.0.3": {
+      "minimatch@^9.0.3": "11.0.9"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^6.3.0",
+    "artplayer": "^5.1.0",
+    "autoprefixer": "^10.4.20",
+    "electron": "45.4.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "hls.js": "^1.5.17",
+    "mpegts.js": "^1.7.3",
+    "postcss": "^8.5.32",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^7.18.6",
+    "tailwindcss": "^3.4.15",
+    "typescript": "^5.6.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1",
+    "zustand": "^4.5.5"
+  }
+}
