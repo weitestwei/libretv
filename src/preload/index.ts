@@ -37,6 +37,8 @@ const api = {
       category: 'latest' | 'movie' | 'tv' | 'variety' | 'anime' | 'doc'
       page?: number
       year?: string
+      area?: string
+      lang?: string
       sort?: 'new' | 'hot' | 'score'
     }) => ipcRenderer.invoke(IPC.browse, payload),
     detail: (payload: { sourceId: string; vodId: string | number; fresh?: boolean }) =>

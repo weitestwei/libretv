@@ -15,6 +15,7 @@ import { useAppStore } from '../state/app'
 import { cx, formatTime, relativeTime } from '../lib/utils'
 import { playbackSearchParams } from '@shared/playbackRecovery'
 import { isAndroid } from '../mobile/platform'
+import { useTvLayout } from '../lib/tvMode'
 import ModeSwitch from '../components/music/ModeSwitch'
 
 const ROW_ICONS: Record<string, IconName> = {
@@ -48,6 +49,7 @@ function greeting(): string {
 
 export default function HomePage(): JSX.Element {
   const nav = useNavigate()
+  const tvLayout = useTvLayout()
   const history = useAppStore((s) => s.history)
   const rememberProgress = useAppStore((s) => s.settings?.rememberProgress ?? true)
   const favorites = useAppStore((s) => s.favorites)
@@ -127,6 +129,45 @@ export default function HomePage(): JSX.Element {
   const continuable = rememberProgress ? history.filter((h) => h.position > 5).slice(0, 8) : []
   const totalItems = home?.rows.reduce((n, row) => n + row.items.length, 0) ?? 0
 
+  // 本地个性化：只用本机历史标题与首页已有片单做排序，不上传、不请求额外推荐接口。
+  // 已看过的影片排除；同类型/同源出现的次数越多，排得越靠前。
+  const recommendations = useMemo(() => {
+    if (!home || history.length === 0) return []
+    const watchedTitles = new Set(history.map((h) => h.title))
+    const watchedKeys = new Set(history.map((h) => `${h.sourceId}:${h.vodId}`))
+    const typeCounts = new Map<string, number>()
+    for (const item of history) {
+      const hints = item.title.match(/[\u4e00-\u9fa5]{2,}/g) ?? []
+      for (const hint of hints.slice(0, 2)) typeCounts.set(hint, (typeCounts.get(hint) ?? 0) + 1)
+    }
+    const scored = (home.rows ?? [])
+      .flatMap((row) => row.items)
+      .filter((item) => {
+        if (watchedTitles.has(item.name)) return false
+        return !item.sources.some((s) => watchedKeys.has(`${s.sourceId}:${s.vod.vod_id}`))
+      })
+      .map((item, index) => {
+        let score = 0
+        if (item.typeName) {
+          for (const [hint, count] of typeCounts) {
+            if (item.typeName.includes(hint) || item.name.includes(hint)) score += count * 2
+          }
+        }
+        score += item.sources.length
+        return { item, score: score * 100 - index }
+      })
+      .sort((a, b) => b.score - a.score)
+    const seen = new Set<string>()
+    const out: AggregatedItem[] = []
+    for (const row of scored) {
+      if (seen.has(row.item.key)) continue
+      seen.add(row.item.key)
+      out.push(row.item)
+      if (out.length >= 12) break
+    }
+    return out
+  }, [home, history])
+
   const openItem = (item: AggregatedItem): void => {
     if (item.sources.length > 1) setPick(item)
     else {
@@ -156,7 +197,7 @@ export default function HomePage(): JSX.Element {
 
   return (
     <div className="stream-page">
-      {isAndroid && (
+      {isAndroid && !tvLayout && (
         <div className="sticky top-0 z-20 -mx-4 mb-5 bg-canvas px-4 pb-3 pt-1">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -183,7 +224,7 @@ export default function HomePage(): JSX.Element {
         </div>
       )}
 
-      {!isAndroid && (
+      {(!isAndroid || tvLayout) && (
         <header className="mb-7">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0">
@@ -253,6 +294,11 @@ export default function HomePage(): JSX.Element {
         <>
           {hero && (
             <section className="stream-hero">
+              {hero.pic && (
+                <div className="stream-hero-media" aria-hidden="true">
+                  <img src={hero.pic} alt="" referrerPolicy="no-referrer" />
+                </div>
+              )}
               <div className="stream-hero-copy flex min-w-0 flex-col items-start">
                 <p className="stream-kicker">
                   今日精选 · {String(activeHero + 1).padStart(2, '0')} / {String(heroPool.length).padStart(2, '0')}
@@ -278,6 +324,7 @@ export default function HomePage(): JSX.Element {
                       icon={<Icon name="play" size={14} />}
                       onClick={openHero}
                       className="stream-control"
+                      data-tv-autofocus="true"
                     >
                       {heroResume ? '继续观看' : '立即观看'}
                     </Button>
@@ -364,7 +411,7 @@ export default function HomePage(): JSX.Element {
                       onClick={() => {
                         nav(`/watch/${h.sourceId}/${h.vodId}?${playbackSearchParams(h, rememberProgress)}`)
                       }}
-                      className="group flex w-[248px] shrink-0 items-stretch gap-3 border border-white/[0.09] bg-white/[0.025] p-3 text-left transition hover:border-accent/40 hover:bg-white/[0.045] sm:w-[280px]"
+                      className="continue-card group flex w-[248px] shrink-0 items-stretch gap-3 border border-white/[0.09] bg-white/[0.025] p-3 text-left transition hover:border-accent/40 hover:bg-white/[0.045] sm:w-[280px]"
                     >
                       <span className="relative block aspect-[2/3] w-[72px] shrink-0 overflow-hidden bg-ink-850">
                         <Poster src={h.pic} alt={h.title} className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]" />
@@ -397,6 +444,30 @@ export default function HomePage(): JSX.Element {
                     </button>
                   )
                 })}
+              </div>
+            </section>
+          )}
+
+          {recommendations.length > 0 && (
+            <section className="stream-shelf">
+              <SectionHeader
+                title="猜你喜欢"
+                icon="sparkles"
+                subtitle="根据本机观看记录排序"
+              />
+              <div className="poster-grid mobile-grid">
+                {recommendations.map((item) => (
+                  <PosterCard
+                    key={`rec-${item.key}`}
+                    title={item.name}
+                    pic={item.pic}
+                    meta={[item.year, item.typeName].filter(Boolean).join(' · ')}
+                    remarks={item.remarks}
+                    sourceCount={item.sources.length}
+                    sourceLabel={item.sources[0]?.sourceName}
+                    onClick={() => openItem(item)}
+                  />
+                ))}
               </div>
             </section>
           )}
@@ -439,7 +510,7 @@ export default function HomePage(): JSX.Element {
               />
               <div className="h-scroll">
                 {favorites.slice(0, 12).map((f) => (
-                  <div key={f.key} className="w-[114px] shrink-0 sm:w-[128px]">
+                  <div key={f.key} className="poster-rail-item w-[114px] shrink-0 sm:w-[128px]">
                     <PosterCard
                       title={f.title}
                       pic={f.pic}

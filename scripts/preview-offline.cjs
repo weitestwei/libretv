@@ -7,11 +7,15 @@ const root = path.resolve(__dirname, '..')
 const assets = path.join(root, 'android/app/src/main/assets/web')
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture/android-web-smoke-preload.cjs'), 'utf8')
 const args = process.argv.slice(2)
-if (args.some((arg) => arg !== '--manual-update-preview') || args.length > 1) {
-  throw new Error('Usage: npm run preview:offline -- [--manual-update-preview]')
+const supported = ['--manual-update-preview', '--tv-preview']
+if (args.some((arg) => !supported.includes(arg)) || new Set(args).size !== args.length) {
+  throw new Error('Usage: npm run preview:offline -- [--manual-update-preview] [--tv-preview]')
 }
 const previewArgs = args.includes('--manual-update-preview') ? ['--manual-update-preview'] : ['--update-preview']
-const script = `(() => { const process = { argv: ${JSON.stringify(previewArgs)} }; ${fixture}\n })();`
+const television = args.includes('--tv-preview')
+  ? `Object.defineProperty(navigator, 'userAgent', { configurable: true, value: navigator.userAgent + ' LibreTVTV/1.0' });`
+  : ''
+const script = `(() => { ${television} const process = { argv: ${JSON.stringify(previewArgs)} }; ${fixture}\n })();`
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' }
 const server = http.createServer((request, response) => {
   const pathname = new URL(request.url, 'http://127.0.0.1').pathname

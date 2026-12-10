@@ -258,12 +258,17 @@ export default function MusicHomePage(): JSX.Element {
         />
         <div className="h-scroll fade-mask">
           {playlists.map((playlist) => (
-            <PlaylistCard key={playlist.id} playlist={playlist} tracks={tracks} />
+            <PlaylistCard
+              key={playlist.id}
+              playlist={playlist}
+              tracks={tracks}
+              className="music-rail-item w-[160px] shrink-0 sm:w-[180px]"
+            />
           ))}
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="flex aspect-square w-[160px] shrink-0 flex-col items-center justify-center gap-2.5 rounded-[8px] border border-dashed border-border bg-surface text-text-tertiary transition hover:border-accent/35 hover:bg-accent/[0.05] hover:text-accent-soft sm:w-[180px]"
+            className="music-rail-item flex aspect-square w-[160px] shrink-0 flex-col items-center justify-center gap-2.5 rounded-[8px] border border-dashed border-border bg-surface text-text-tertiary transition hover:border-accent/35 hover:bg-accent/[0.05] hover:text-accent-soft sm:w-[180px]"
           >
             <span className="flex h-11 w-11 items-center justify-center rounded-[6px] border border-border-subtle bg-surface-raised">
               <Icon name="plus" size={18} />
@@ -288,6 +293,7 @@ export default function MusicHomePage(): JSX.Element {
               <TrackCard
                 key={track.id}
                 track={track}
+                className="music-rail-item w-[130px] shrink-0 sm:w-[144px]"
                 onPlay={(item) => playOnlineQueue([item], item.id)}
                 onFavorite={(item) => {
                   const added = toggleOnlineFavorite(item)
@@ -321,7 +327,12 @@ export default function MusicHomePage(): JSX.Element {
           />
           <div className="h-scroll fade-mask">
             {recentTracks.map((track) => (
-              <TrackCard key={track.id} track={track} queue={recentTracks.map((item) => item.id)} />
+              <TrackCard
+                key={track.id}
+                track={track}
+                className="music-rail-item w-[130px] shrink-0 sm:w-[144px]"
+                queue={recentTracks.map((item) => item.id)}
+              />
             ))}
           </div>
         </section>

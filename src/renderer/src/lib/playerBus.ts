@@ -26,6 +26,14 @@ export interface PlayerControls {
   forceReport: () => void
   /** 尽力恢复进入前的全屏状态 */
   restoreFullscreen: () => void
+  /** 遥控器：播放/暂停 */
+  togglePlayback?: () => void
+  /** 遥控器：相对当前进度快进/快退（秒） */
+  seekBy?: (seconds: number) => void
+  /** 遥控器：显示控制栏，便于方向键继续进入控制栏 */
+  showControls?: () => void
+  /** 遥控器：切换全屏 */
+  toggleFullscreen?: () => void
 }
 
 let current: PlayerControls | null = null

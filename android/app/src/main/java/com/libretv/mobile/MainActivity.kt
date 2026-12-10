@@ -5,6 +5,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -53,6 +54,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootView: FrameLayout
     private var messageBridgeInstalled = false
     private val externalRequests = WebViewHttp()
+    /** Android TV / 盒子：WebView 没有鼠标，渲染层据此自动开启遥控焦点导航。 */
+    private val isTelevision: Boolean by lazy {
+        (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
+            Configuration.UI_MODE_TYPE_TELEVISION
+    }
 
     private fun isTrustedPage(url: Uri): Boolean = BridgePageSessions.isTrustedPage(url.toString())
 
@@ -129,7 +135,10 @@ class MainActivity : AppCompatActivity() {
                 loadWithOverviewMode = true
                 builtInZoomControls = false
                 displayZoomControls = false
-                userAgentString = userAgentString  // 保留默认（含 WebView 版本）
+                // 保留默认 UA（含 WebView 版本）；电视设备追加标记，渲染层自动启用 D-pad 导航。
+                userAgentString = userAgentString.let { base ->
+                    if (isTelevision) "$base LibreTVTV/1.0" else base
+                }
             }
             webViewClient = object : WebViewClientCompat() {
                 override fun shouldInterceptRequest(

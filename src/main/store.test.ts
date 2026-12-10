@@ -19,6 +19,14 @@ const V3_IKUN = 'https://ikunzyapi.com/api.php/provide/vod'
 const V3_CX = 'https://ys.cxkjg.cn/api/provide/vod'
 const V4_SUBO = 'https://subocaiji.com/api.php/provide/vod'
 const V4_XLANG = 'https://api.xinlangapi.com/xinlangapi.php/provide/vod'
+const V5_APIS = [
+  'https://lzizy1.com/api.php/provide/vod',
+  'https://hhzyapi.com/api.php/provide/vod',
+  'https://www.huyaapi.com/api.php/provide/vod/from/hym3u8',
+  'https://app.bfzyapi.com/api.php/provide/vod',
+  'https://api.apibdzy.com/api.php/provide/vod',
+  'https://taopianapi.com/cjapi/mc/vod/json.html'
+]
 
 describe('store 默认源迁移', () => {
   beforeEach(() => {
@@ -36,7 +44,7 @@ describe('store 默认源迁移', () => {
     writeFileSync(join(tempDir, 'libretv-data.json'), JSON.stringify({
       sources: [discovery, { ...discovery, id: 'unknown', provider: 'unknown' },
         { ...discovery, id: 'injected', api: 'http://192.168.1.1', allowLocalNetwork: true }],
-      defaultsVersion: 4, liveDefaultsVersion: 1
+      defaultsVersion: 5, liveDefaultsVersion: 1
     }))
     const { initStore, saveNow } = await import('./store')
     expect(initStore().sources).toEqual([discovery])
@@ -44,7 +52,7 @@ describe('store 默认源迁移', () => {
     expect(JSON.parse(readFileSync(join(tempDir, 'libretv-data.json'), 'utf-8')).sources).toEqual([discovery])
   })
 
-  it('全新安装包含全部 v4 默认源，且不含失效源', async () => {
+  it('全新安装包含全部 v5 默认源，且不含失效源', async () => {
     const { initStore } = await import('./store')
     const db = initStore()
     const apis = db.sources.map((s) => s.api)
@@ -54,19 +62,21 @@ describe('store 默认源迁移', () => {
     expect(apis).toContain(V3_CX) // 创享资源 v3
     expect(apis).toContain(V4_SUBO) // 速播资源 v4
     expect(apis).toContain(V4_XLANG) // 新浪资源 v4
+    for (const api of V5_APIS) expect(apis).toContain(api) // v5 从 TVBox 配置中提取的标准 CMS
+    expect(apis).not.toContain('https://suoniapi.com/api.php/provide/vod')
     expect(apis).not.toContain(V1_QUANTUM)
     expect(apis).not.toContain(V1_FEIFAN)
     // v4 实测已失效：不再作为新安装的默认源
     expect(apis).not.toContain(V3_REDBULL)
     expect(apis).not.toContain(V3_IKUN)
-    expect(db.sources).toHaveLength(6)
+    expect(db.sources).toHaveLength(12)
     expect(db.sources.every((s) => s.enabled)).toBe(true)
-    expect(db.defaultsVersion).toBe(4)
+    expect(db.defaultsVersion).toBe(5)
     // 内置源不应把 introducedIn 等内部字段写进存储
     expect(db.sources.every((s) => !('introducedIn' in s))).toBe(true)
   })
 
-  it('v1 用户升级：补 v2/v3/v4 新增源，停用失效旧源，保留用户自己的源', async () => {
+  it('v1 用户升级：补 v2/v3/v4/v5 新增源，停用失效旧源，保留用户自己的源', async () => {
     const dbPath = join(tempDir, 'libretv-data.json')
     writeFileSync(
       dbPath,
@@ -94,12 +104,13 @@ describe('store 默认源迁移', () => {
     const { initStore } = await import('./store')
     const db = initStore()
     const apis = db.sources.map((s) => s.api)
-    // v2/v3/v4 新增源被补入
+    // v2/v3/v4/v5 新增源被补入
     expect(apis).toContain(V2_GS)
     expect(apis).toContain('https://www.mdzyapi.com/api.php/provide/vod')
     expect(apis).toContain(V3_CX)
     expect(apis).toContain(V4_SUBO)
     expect(apis).toContain(V4_XLANG)
+    for (const api of V5_APIS) expect(apis).toContain(api)
     // 用户自己的源保留且不受影响
     expect(apis).toContain('https://my.example.com/api.php/provide/vod')
     expect(db.sources.find((s) => s.api === 'https://my.example.com/api.php/provide/vod')?.enabled).toBe(true)
@@ -107,7 +118,7 @@ describe('store 默认源迁移', () => {
     expect(db.sources.find((s) => s.api === V1_QUANTUM)?.enabled).toBe(false)
     // 不重复
     expect(apis.filter((a) => a === V1_QUANTUM)).toHaveLength(1)
-    expect(db.defaultsVersion).toBe(4)
+    expect(db.defaultsVersion).toBe(5)
   })
 
   it('用户删除过的默认源不会因升级加回', async () => {
@@ -132,17 +143,41 @@ describe('store 默认源迁移', () => {
     const { initStore } = await import('./store')
     const db = initStore()
     const apis = db.sources.map((s) => s.api)
-    // 已删除的 v1 源不会加回
+    // 已删除的 v1 源不会加回（迁移只补比用户版本更新的源）
     expect(apis).not.toContain(V1_FEIFAN)
     expect(apis).not.toContain('https://cj.ffzyapi.com/api.php/provide/vod')
-    // v2/v3/v4 新源正常补入
+    // v2/v3/v4/v5 新源正常补入
     expect(apis).toContain(V2_GS)
     expect(apis).toContain(V3_CX)
     expect(apis).toContain(V4_SUBO)
     expect(apis).toContain(V4_XLANG)
+    for (const api of V5_APIS) expect(apis).toContain(api)
   })
 
-  it('v2 数据升级到 v4：补 创享/速播/新浪，不动已有源', async () => {
+  it('v4 用户升级补 v5 标准源，并保留用户已经删除的 v5 源', async () => {
+    const dbPath = join(tempDir, 'libretv-data.json')
+    // v4 数据里已经删掉 v5 的火狐，只手动保留淘片，避免重复补入
+    writeFileSync(
+      dbPath,
+      JSON.stringify({
+        sources: [
+          { id: 's1', name: '光速资源', api: V2_GS, enabled: true, createdAt: 1 },
+          { id: 'taopian', name: '淘片资源（手动）', api: 'https://taopianapi.com/cjapi/mc/vod/json.html', enabled: false, createdAt: 2 }
+        ],
+        defaultsVersion: 4
+      }),
+      'utf-8'
+    )
+    const { initStore } = await import('./store')
+    const db = initStore()
+    const apis = db.sources.map((s) => s.api)
+    for (const api of V5_APIS) expect(apis).toContain(api)
+    expect(apis.filter((a) => a === 'https://taopianapi.com/cjapi/mc/vod/json.html')).toHaveLength(1)
+    expect(db.sources.find((s) => s.id === 'taopian')?.enabled).toBe(false)
+    expect(db.defaultsVersion).toBe(5)
+  })
+
+  it('v2 数据升级到 v5：补 创享/速播/新浪/v5，不动已有源', async () => {
     const dbPath = join(tempDir, 'libretv-data.json')
     writeFileSync(
       dbPath,
@@ -162,11 +197,11 @@ describe('store 默认源迁移', () => {
     )
     const { initStore } = await import('./store')
     const db = initStore()
-    expect(db.sources.map((s) => s.api).sort()).toEqual([V2_GS, V3_CX, V4_SUBO, V4_XLANG].sort())
-    expect(db.defaultsVersion).toBe(4)
+    expect(db.sources.map((s) => s.api).sort()).toEqual([V2_GS, V3_CX, V4_SUBO, V4_XLANG, ...V5_APIS].sort())
+    expect(db.defaultsVersion).toBe(5)
   })
 
-  it('v3 数据升级到 v4：停用红牛/ikun 并补入速播/新浪', async () => {
+  it('v3 数据升级到 v5：停用红牛/ikun 并补入速播/新浪和 v5 标准源', async () => {
     const dbPath = join(tempDir, 'libretv-data.json')
     writeFileSync(
       dbPath,
@@ -190,10 +225,11 @@ describe('store 默认源迁移', () => {
     // 仍然可用的源保持启用
     expect(byApi.get(V2_GS)?.enabled).toBe(true)
     expect(byApi.get(V3_CX)?.enabled).toBe(true)
-    // v4 新源补入
+    // v4/v5 新源补入
     expect(byApi.get(V4_SUBO)?.enabled).toBe(true)
     expect(byApi.get(V4_XLANG)?.enabled).toBe(true)
-    expect(db.defaultsVersion).toBe(4)
+    for (const api of V5_APIS) expect(byApi.get(api)?.enabled).toBe(true)
+    expect(db.defaultsVersion).toBe(5)
   })
 
   it('旧版设置缺少 stealth 时补齐默认值，已有局部字段保留', async () => {
@@ -392,7 +428,7 @@ describe('store 默认源迁移', () => {
     }
     const saved = {
       sources: [null, { id: 'ok', name: '可用源', api: 'https://example.test/api', enabled: true, createdAt: 1 }],
-      favorites: [favorite], history: [history], defaultsVersion: 4, liveDefaultsVersion: 1
+      favorites: [favorite], history: [history], defaultsVersion: 5, liveDefaultsVersion: 1
     }
     writeFileSync(dbPath, JSON.stringify(saved), 'utf-8')
     const { initStore, saveNow } = await import('./store')
@@ -410,7 +446,7 @@ describe('store 默认源迁移', () => {
     const dbPath = join(tempDir, 'libretv-data.json')
     writeFileSync(dbPath, JSON.stringify({
       settings: { searchConcurrency: null, requestTimeoutMs: 1e99, defaultUserAgent: 'bad\r\nagent' },
-      defaultsVersion: 4, liveDefaultsVersion: 1
+      defaultsVersion: 5, liveDefaultsVersion: 1
     }), 'utf-8')
     const { initStore } = await import('./store')
     const db = initStore()
@@ -442,7 +478,7 @@ describe('store 默认源迁移', () => {
     expect(typeof saveNow).toBe('function')
   })
 
-  it('已是 v4 的数据不重复补源', async () => {
+  it('已是 v5 的数据不重复补源', async () => {
     const dbPath = join(tempDir, 'libretv-data.json')
     writeFileSync(
       dbPath,
@@ -456,14 +492,14 @@ describe('store 默认源迁移', () => {
             createdAt: 1
           }
         ],
-        defaultsVersion: 4
+        defaultsVersion: 5
       }),
       'utf-8'
     )
     const { initStore } = await import('./store')
     const db = initStore()
     expect(db.sources).toHaveLength(1)
-    expect(db.defaultsVersion).toBe(4)
+    expect(db.defaultsVersion).toBe(5)
     const raw = JSON.parse(readFileSync(dbPath, 'utf-8'))
     expect(raw.sources).toHaveLength(1)
   })

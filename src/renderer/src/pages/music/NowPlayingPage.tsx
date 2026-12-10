@@ -14,6 +14,9 @@ import MusicSlider from '../../components/music/MusicSlider'
 import QueueSheet from '../../components/music/QueueSheet'
 import TrackMenu from '../../components/music/TrackMenu'
 import EmptyState from '../../components/EmptyState'
+import { registerAndroidBackHandler } from '../../mobile/backHandler'
+import { isAndroid } from '../../mobile/platform'
+import { getTvNavigationEnabled } from '../../lib/tvMode'
 import Button from '../../components/ui/Button'
 import Icon from '../../components/ui/Icon'
 import IconButton from '../../components/ui/IconButton'
@@ -98,6 +101,7 @@ export default function NowPlayingPage(): JSX.Element {
       const target = event.target as HTMLElement | null
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
       if (event.code === 'Space') {
+        if ((target as HTMLElement | null)?.closest('button')) return
         event.preventDefault()
         toggle()
       } else if (event.key === 'ArrowRight' && !live) {
@@ -113,6 +117,24 @@ export default function NowPlayingPage(): JSX.Element {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [toggle, seek, position, live, nav, queueOpen, menuOpen])
+
+  // Android 实体返回键没有 Escape 事件，必须走原生返回栈；
+  // 与 Escape 同语义：先关队列/菜单浮层，其次退回上一页。
+  useEffect(() => {
+    if (!isAndroid) return
+    return registerAndroidBackHandler(() => {
+      if (queueOpen) {
+        setQueueOpen(false)
+        return true
+      }
+      if (menuOpen) {
+        setMenuOpen(false)
+        return true
+      }
+      nav(-1)
+      return true
+    })
+  }, [queueOpen, menuOpen, nav])
 
   if (!track) {
     return (
@@ -442,6 +464,7 @@ export default function NowPlayingPage(): JSX.Element {
               <button
                 type="button"
                 onClick={toggle}
+                {...(getTvNavigationEnabled() ? { 'data-tv-autofocus': 'true' } : {})}
                 aria-label={playing ? '暂停' : '播放'}
                 className="now-play relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-ink-950 shadow-[0_18px_44px_-12px_rgba(255,255,255,0.55)] transition hover:scale-[1.04] active:scale-95"
               >

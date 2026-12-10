@@ -9,6 +9,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize
   loading?: boolean
   icon?: ReactNode
+  /** 遥控器模式下首次按方向键时的默认焦点 */
+  'data-tv-autofocus'?: string
 }
 
 const variants: Record<ButtonVariant, string> = {
@@ -34,7 +36,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
       ref={ref}
       disabled={disabled || loading}
       className={cx(
-        'inline-flex select-none items-center justify-center font-medium transition duration-200 active:scale-[0.98]',
+        'ui-button inline-flex select-none items-center justify-center font-medium transition duration-200 active:scale-[0.98]',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100',
         variants[variant],
         sizes[size],

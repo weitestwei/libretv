@@ -498,6 +498,7 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
   private limitedBytes = 1
   private priorityIndex: number | undefined
   private failed = false
+  private cleared = false
   private retired = false
   private clearing: Promise<void> | undefined
   private resumeAfter = 0
@@ -554,6 +555,7 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
     }
     this.limited = false
     this.failed = false
+    this.cleared = false
     this.protectUpcoming()
     this.fill()
     return true
@@ -569,6 +571,7 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
     this.priorityIndex = undefined
     playback.position = position
     playback.index = index
+    this.cleared = false
     this.protectUpcoming()
     if (this.limited && this.disk.canWrite(this.limitedBytes)) this.limited = false
     if (this.failed) {
@@ -582,6 +585,8 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
   status(id: string): VideoCacheStatus {
     const playback = this.playback
     if (!playback || playback.id !== id) return idleVideoCacheStatus()
+    // 清空后不伪造“下载中”：等播放器下一次 update 再恢复缓存。
+    if (this.cleared) return idleVideoCacheStatus()
     const { segments } = playback.playlist
     let duration = 0
     let cachedUntil = 0
@@ -617,6 +622,7 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
     if (!this.playback || this.playback.id !== id) return
     this.playback = undefined
     this.priorityIndex = undefined
+    this.cleared = false
     this.cancelAll()
     this.external.clear()
     this.failures.clear()
@@ -634,6 +640,7 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
       await this.disk.clear()
       this.limited = false
       this.failed = false
+      this.cleared = true
     })()
     const promise = operation.finally(() => {
       if (this.clearing === promise) this.clearing = undefined

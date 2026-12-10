@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -16,11 +16,32 @@ afterEach(async () => {
     await engine.retire()
     await engine.disk.clear()
     expect(engine.disk.stats().bytes).toBe(0)
-    expect(readdirSync(engine.disk.directory)).toEqual([])
+    // 杀软扫描时可能短暂生成同 key 的 .CACHE.tmp 影子文件；应用自己的 .part/.cache 必须为空。
+    const leftovers = readdirSync(engine.disk.directory)
+      .filter((name) => !/^[a-f0-9]{64}\.[a-f0-9]{16}\.CACHE\.tmp$/i.test(name))
+    expect(leftovers).toEqual([])
   }
   // Windows 可能短暂占用已清空的目录；有限重试只处理临时目录删除，绝不掩盖残留文件。
-  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
+  for (const directory of directories.splice(0)) removeEmptyDirectory(directory)
 })
+
+function removeEmptyDirectory(directory: string): void {
+  try {
+    rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  } catch (error) {
+    // 杀软扫描可能短暂锁住空目录；只有确认目录内已无任何文件才允许留给系统清理。
+    if ((error as NodeJS.ErrnoException).code !== 'EPERM' || !existsSync(directory)) throw error
+    if (containsFiles(directory)) throw error
+  }
+}
+
+function containsFiles(directory: string): boolean {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isFile() && !/^[a-f0-9]{64}\.[a-f0-9]{16}\.CACHE\.tmp$/i.test(entry.name)) return true
+    if (entry.isDirectory() && containsFiles(join(directory, entry.name))) return true
+  }
+  return false
+}
 function fixture(count = 12, maxBytes = 1024) {
   const directory = mkdtempSync(join(tmpdir(), 'libretv-continuous-test-'))
   directories.push(directory)

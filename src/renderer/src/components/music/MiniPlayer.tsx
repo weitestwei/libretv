@@ -73,7 +73,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
     return (
       <>
         <div className="shrink-0 px-3 pb-1">
-          <div className="stream-panel relative overflow-hidden rounded-[8px]" data-accent="rose">
+          <div className="tv-mini-player stream-panel relative overflow-hidden rounded-[8px]" data-accent="rose">
             <div className="absolute inset-x-0 top-0 h-[2px] bg-white/[0.08]">
               <div
                 className={cx('h-full transition-[width] duration-300', live ? 'bg-emerald-400' : 'bg-accent')}
@@ -158,7 +158,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
   return (
     <>
       <div className="shrink-0 px-3 pb-2.5 pt-1">
-        <div className="player-dock relative overflow-hidden" data-accent="rose">
+        <div className="tv-mini-player player-dock relative overflow-hidden" data-accent="rose">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/35 to-transparent" />
           <div className="flex items-center gap-3 overflow-hidden px-3.5 py-2">
             {/* 曲目信息 */}

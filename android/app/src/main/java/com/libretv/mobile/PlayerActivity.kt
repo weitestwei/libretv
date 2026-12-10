@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +17,7 @@ import android.os.Looper
 import android.util.Rational
 import android.view.GestureDetector
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -27,6 +29,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -52,6 +55,7 @@ import com.libretv.mobile.logic.SegmentPrefetcher
 import com.libretv.mobile.logic.VideoCacheRegistry
 import com.libretv.mobile.logic.PlaybackRetryBudget
 import com.libretv.mobile.logic.PlaybackRecovery
+import com.libretv.mobile.logic.PlaybackRemote
 import com.libretv.mobile.logic.Catalog
 import com.libretv.mobile.logic.Vod
 import com.libretv.mobile.model.VodItem
@@ -269,6 +273,16 @@ class PlayerActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val speeds = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
+    /** 电视/盒子：方向键由 PlaybackRemote 分配，控件保留原生焦点系统。 */
+    private val remote = PlaybackRemote()
+    private val remoteNavigation: Boolean by lazy {
+        (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
+            Configuration.UI_MODE_TYPE_TELEVISION
+    }
+    /** 遥控导航离开控件栏后，重新进入时回到上次位置。 */
+    private var lastControlsFocus: View? = null
+    private lateinit var episodeButton: TextView
+
     /** 把通知 / 锁屏 / 媒体按键命令转发给 ExoPlayer；服务不直接持有播放器 */
     private val playbackDelegate = object : PlaybackController.Delegate {
         override fun play() {
@@ -316,7 +330,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private val hideControlsRunnable = Runnable {
-        if (player.isPlaying && !locked && episodePanel.visibility != View.VISIBLE) {
+        if (player.isPlaying && !locked && !isUserSeeking && episodePanel.visibility != View.VISIBLE) {
             setControlsVisible(false)
         }
     }
@@ -354,10 +368,17 @@ class PlayerActivity : AppCompatActivity() {
         intent.removeExtra(EXTRA_LOCAL_NETWORK_ORIGIN)
         intent.removeExtra(EXTRA_AUTHORIZATION_REVISION)
         intent.putExtra(EXTRA_CONSUMED, true)
+        // Android 13+ 预测性返回由 OnBackInvokedDispatcher 直接派发，必须注册回调，
+        // 否则 onBackPressed/dispatchKeyEvent 会被绕过，面板打开时返回直接退出播放器。
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = onBackRequested()
+        })
         buildPlayerUi()
     }
 
     private fun buildPlayerUi() {
+        remote.reset()
+        lastControlsFocus = null
         live = request?.live == true
         currentLineIndex = request?.lineIndex ?: 0
         currentEpIndex = request?.episodeIndex ?: 0
@@ -375,6 +396,9 @@ class PlayerActivity : AppCompatActivity() {
         gestureView = View(this).apply {
             layoutParams = FrameLayout.LayoutParams(-1, -1)
             isClickable = true
+            // 全屏手势层不能参与遥控焦点，否则方向键会落到没有焦点框的画面上。
+            isFocusable = false
+            isFocusableInTouchMode = false
         }
         root.addView(gestureView)
 
@@ -415,6 +439,8 @@ class PlayerActivity : AppCompatActivity() {
 
         setupPlayer()
         setupGestures()
+        // 电视上首帧就把焦点放到播放键，遥控器无需先“猜”焦点在哪。
+        if (remoteNavigation) controlsRoot.post { playButton.requestFocus() }
     }
 
     // ==================== 播放器 ====================
@@ -966,6 +992,8 @@ class PlayerActivity : AppCompatActivity() {
     private fun buildControls(): FrameLayout {
         val root = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(-1, -1)
+            // 只让具体按钮接收焦点；整层可点击背景不参与焦点。
+            isFocusable = false
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
@@ -1016,6 +1044,7 @@ class PlayerActivity : AppCompatActivity() {
                 rightMargin = dp(16)
             }
             background = rounded(0xFF3B9DFF.toInt(), dp(31).toFloat())
+            foreground = focusRing(dp(31).toFloat())
             gravity = Gravity.CENTER
         }
         centerBar.addView(playButton)
@@ -1041,6 +1070,9 @@ class PlayerActivity : AppCompatActivity() {
         bottomBar.addView(cacheView)
         seekBar = SeekBar(this).apply {
             max = 1000
+            isFocusable = true
+            foreground = focusRing(dp(6).toFloat())
+            setOnFocusChangeListener { view, focused -> if (focused) lastControlsFocus = view }
             progressTintList = ColorStateList.valueOf(0xFF3B9DFF.toInt())
             thumbTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -1089,7 +1121,8 @@ class PlayerActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(4), 0, 0)
         }
-        actions.addView(textButton("选集", 12f) { toggleEpisodePanel() })
+        episodeButton = textButton("选集", 12f) { toggleEpisodePanel() }
+        actions.addView(episodeButton)
         speedButton = textButton("1.0×", 12f) { cycleSpeed() }
         if (!live) actions.addView(speedButton)
         subtitleButton = textButton("字幕", 12f) { cycleSubtitles() }
@@ -1111,25 +1144,136 @@ class PlayerActivity : AppCompatActivity() {
     private fun textButton(label: String, size: Float, onClick: () -> Unit): TextView =
         TextView(this).apply {
             text = label
-            textSize = size
+            textSize = if (remoteNavigation) size + 3f else size
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(if (remoteNavigation) 14 else 10), dp(if (remoteNavigation) 10 else 8),
+                dp(if (remoteNavigation) 14 else 10), dp(if (remoteNavigation) 10 else 8))
+            isFocusable = true
+            foreground = focusRing()
+            setOnFocusChangeListener { view, focused ->
+                if (focused) lastControlsFocus = view
+                val scale = if (focused) 1.06f else 1f
+                view.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
+            }
             setOnClickListener {
                 onClick()
                 scheduleHideControls()
             }
         }
 
+    /** 遥控焦点框：白色描边画在 foreground，不覆盖按钮原有背景色。 */
+    private fun focusRing(radius: Float = dp(8).toFloat()): StateListDrawable =
+        StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(2), Color.WHITE)
+                cornerRadius = radius
+            })
+            addState(intArrayOf(), GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                cornerRadius = radius
+            })
+        }
+
     private fun setControlsVisible(visible: Boolean) {
         showControls = visible
         controlsRoot.visibility = if (visible) View.VISIBLE else View.GONE
-        if (visible) scheduleHideControls() else mainHandler.removeCallbacks(hideControlsRunnable)
+        if (visible) scheduleHideControls() else {
+            controlsRoot.clearFocus()
+            mainHandler.removeCallbacks(hideControlsRunnable)
+        }
     }
 
     private fun scheduleHideControls() {
         mainHandler.removeCallbacks(hideControlsRunnable)
-        if (player.isPlaying && !locked) mainHandler.postDelayed(hideControlsRunnable, 4200)
+        if (player.isPlaying && !locked && !isUserSeeking) mainHandler.postDelayed(hideControlsRunnable, 4200)
+    }
+
+    // ==================== 遥控器 ====================
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onBackRequested()
+            return true
+        }
+        val key = remoteKey(event.keyCode) ?: return super.dispatchKeyEvent(event)
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val action = remote.handle(key, down, event.repeatCount, remoteState(),
+            (event.flags and KeyEvent.FLAG_CANCELED) != 0)
+        if (action == PlaybackRemote.Action.DEFAULT) return super.dispatchKeyEvent(event)
+        if (down) {
+            handleRemoteAction(action)
+            scheduleHideControls()
+        }
+        return true
+    }
+
+    private fun remoteKey(keyCode: Int): PlaybackRemote.Key? = when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+        KeyEvent.KEYCODE_SPACE -> PlaybackRemote.Key.CONFIRM
+        KeyEvent.KEYCODE_DPAD_UP -> PlaybackRemote.Key.UP
+        KeyEvent.KEYCODE_DPAD_DOWN -> PlaybackRemote.Key.DOWN
+        KeyEvent.KEYCODE_DPAD_LEFT -> PlaybackRemote.Key.LEFT
+        KeyEvent.KEYCODE_DPAD_RIGHT -> PlaybackRemote.Key.RIGHT
+        KeyEvent.KEYCODE_MENU -> PlaybackRemote.Key.MENU
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> PlaybackRemote.Key.TOGGLE
+        KeyEvent.KEYCODE_MEDIA_PLAY -> PlaybackRemote.Key.PLAY
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> PlaybackRemote.Key.PAUSE
+        KeyEvent.KEYCODE_MEDIA_NEXT -> PlaybackRemote.Key.NEXT
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> PlaybackRemote.Key.PREVIOUS
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> PlaybackRemote.Key.FORWARD
+        KeyEvent.KEYCODE_MEDIA_REWIND -> PlaybackRemote.Key.REWIND
+        else -> null
+    }
+
+    private fun remoteState(): PlaybackRemote.State {
+        if (!::controlsRoot.isInitialized) return PlaybackRemote.State(remoteNavigation = remoteNavigation)
+        val scope = when {
+            episodePanel.visibility == View.VISIBLE -> PlaybackRemote.Scope.PANEL
+            controlsRoot.visibility != View.VISIBLE -> PlaybackRemote.Scope.SURFACE
+            seekBar.hasFocus() -> PlaybackRemote.Scope.SEEK
+            else -> PlaybackRemote.Scope.CONTROLS
+        }
+        val episodes = request?.lines?.getOrNull(currentLineIndex)?.episodes?.size ?: 0
+        return PlaybackRemote.State(
+            scope = scope,
+            controlsVisible = showControls,
+            locked = locked,
+            live = live,
+            remoteNavigation = remoteNavigation,
+            hasEpisodes = episodes > 1,
+            canNext = currentEpIndex < episodes - 1,
+            canPrevious = currentEpIndex > 0
+        )
+    }
+
+    private fun handleRemoteAction(action: PlaybackRemote.Action) {
+        when (action) {
+            PlaybackRemote.Action.TOGGLE -> if (::player.isInitialized) {
+                if (player.isPlaying) player.pause() else playOrRetry()
+            }
+            PlaybackRemote.Action.PLAY -> playOrRetry()
+            PlaybackRemote.Action.PAUSE -> if (::player.isInitialized) player.pause()
+            PlaybackRemote.Action.NEXT -> playNext()
+            PlaybackRemote.Action.PREVIOUS -> if (currentEpIndex > 0) playEpisode(currentLineIndex, currentEpIndex - 1)
+            PlaybackRemote.Action.SEEK_FORWARD -> seekBy(10_000)
+            PlaybackRemote.Action.SEEK_BACK -> seekBy(-10_000)
+            PlaybackRemote.Action.FOCUS_CONTROLS -> focusControls()
+            PlaybackRemote.Action.OPEN_PANEL -> openEpisodePanel()
+            PlaybackRemote.Action.CLOSE_PANEL -> closeEpisodePanel()
+            PlaybackRemote.Action.UNLOCK -> setLocked(false)
+            PlaybackRemote.Action.HIDE_CONTROLS -> setControlsVisible(false)
+            PlaybackRemote.Action.CONSUME ->
+                if (locked) showStatus("已锁定，按返回键解锁", persist = false)
+            PlaybackRemote.Action.DEFAULT, PlaybackRemote.Action.EXIT -> Unit
+        }
+    }
+
+    private fun focusControls() {
+        setControlsVisible(true)
+        val target = lastControlsFocus?.takeIf { it.isShown && it.isFocusable }
+        (target ?: playButton).requestFocus()
     }
 
     private fun setLocked(value: Boolean) {
@@ -1141,7 +1285,7 @@ class PlayerActivity : AppCompatActivity() {
             mainHandler.removeCallbacks(hideControlsRunnable)
         } else {
             lockButton.visibility = View.GONE
-            setControlsVisible(true)
+            if (remoteNavigation) focusControls() else setControlsVisible(true)
         }
     }
 
@@ -1307,6 +1451,7 @@ class PlayerActivity : AppCompatActivity() {
             layoutParams = FrameLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.62).toInt(), Gravity.BOTTOM)
             setBackgroundColor(Color.rgb(11, 14, 22))
             visibility = View.GONE
+            isFocusable = false
             setOnClickListener { }
         }
         val container = LinearLayout(this).apply {
@@ -1362,13 +1507,26 @@ class PlayerActivity : AppCompatActivity() {
         episodePanel.translationY = panelHeight
         episodePanel.animate().translationY(0f).setDuration(220).start()
         mainHandler.removeCallbacks(hideControlsRunnable)
-        setControlsVisible(true)
+        // 面板打开时收起控件栏，遥控焦点只能在面板内移动。
+        setControlsVisible(false)
+        if (remoteNavigation) {
+            episodePanel.post {
+                val active = episodeGrid.getChildAt(currentEpIndex.coerceIn(0, episodeGrid.childCount - 1))
+                    ?: episodeGrid.getChildAt(0) ?: lineRow.getChildAt(0)
+                active?.requestFocus()
+            }
+        }
     }
 
     private fun closeEpisodePanel() {
         val panelHeight = episodePanel.layoutParams.height.toFloat()
         episodePanel.animate().translationY(panelHeight).setDuration(180)
-            .withEndAction { episodePanel.visibility = View.GONE }.start()
+            .withEndAction {
+                episodePanel.visibility = View.GONE
+                // 关闭面板后恢复控件栏；遥控器同时把焦点放回「选集」。
+                setControlsVisible(true)
+                if (remoteNavigation) episodeButton.requestFocus()
+            }.start()
     }
 
     private fun rebuildEpisodePanel() {
@@ -1381,6 +1539,8 @@ class PlayerActivity : AppCompatActivity() {
                 textSize = 12f
                 setTextColor(if (index == currentLineIndex) Color.WHITE else Color.argb(200, 148, 163, 184))
                 setPadding(dp(12), dp(6), dp(12), dp(6))
+                isFocusable = true
+                foreground = focusRing(dp(14).toFloat())
                 background = rounded(
                     if (index == currentLineIndex) Color.argb(60, 59, 157, 255) else Color.argb(24, 255, 255, 255),
                     dp(14).toFloat()
@@ -1408,6 +1568,8 @@ class PlayerActivity : AppCompatActivity() {
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
                 setTextColor(if (active) Color.WHITE else Color.argb(220, 203, 213, 225))
+                isFocusable = true
+                foreground = focusRing(dp(8).toFloat())
                 background = rounded(
                     if (active) Color.argb(90, 59, 157, 255) else Color.argb(18, 255, 255, 255),
                     dp(8).toFloat()
@@ -1427,6 +1589,11 @@ class PlayerActivity : AppCompatActivity() {
                 }
             }
             episodeGrid.addView(btn)
+        }
+        // 换线路后重建面板：焦点回到当前集，避免停在已移除的按钮上。
+        if (remoteNavigation && episodePanel.visibility == View.VISIBLE) {
+            val active = episodeGrid.getChildAt(currentEpIndex.coerceIn(0, episodeGrid.childCount - 1))
+            active?.requestFocus()
         }
     }
 
@@ -1702,17 +1869,29 @@ class PlayerActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    override fun onBackPressed() {
-        if (episodePanel.visibility == View.VISIBLE) {
-            closeEpisodePanel()
-            return
+    private fun handleBack(): Boolean {
+        when (remote.handle(PlaybackRemote.Key.BACK, true, 0, remoteState())) {
+            PlaybackRemote.Action.CLOSE_PANEL -> {
+                closeEpisodePanel()
+                return true
+            }
+            PlaybackRemote.Action.UNLOCK -> {
+                setLocked(false)
+                return true
+            }
+            PlaybackRemote.Action.HIDE_CONTROLS -> {
+                setControlsVisible(false)
+                return true
+            }
+            else -> Unit
         }
-        if (locked) {
-            setLocked(false)
-            return
-        }
+        return false
+    }
+
+    private fun onBackRequested() {
+        if (handleBack()) return
         saveProgress(player.currentPosition.toDouble())
-        super.onBackPressed()
+        finish()
     }
 
     // ==================== 工具 ====================

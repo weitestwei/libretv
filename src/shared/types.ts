@@ -105,6 +105,8 @@ export interface BrowseResponse {
   total: number
   stats: SourceStat[]
   cached: boolean
+  /** 分类浏览未命中时退回热词搜索的来源名；有值时界面应标注这是兜底结果 */
+  fallbackSources?: string[]
 }
 
 /** 首页榜单响应 */
@@ -134,6 +136,10 @@ export interface CacheStats {
   videoBytes?: number
   hits: number
   misses: number
+  /** 视频缓存磁盘额度（字节）；未配置时省略。 */
+  videoQuotaBytes?: number
+  /** 当前播放会话的分片缓存状态；无会话时省略。 */
+  activeVideoCache?: VideoCacheStatus
 }
 
 
@@ -153,6 +159,8 @@ export interface AggregatedItem {
   pic?: string
   typeName?: string
   remarks?: string
+  area?: string
+  lang?: string
   sources: AggregatedSourceRef[]
 }
 

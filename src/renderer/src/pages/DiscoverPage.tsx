@@ -23,6 +23,9 @@ const CATEGORIES: Array<{ value: Category; label: string }> = [
 
 const YEARS = ['', '2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018']
 
+const AREAS = ['', '中国大陆', '中国香港', '中国台湾', '美国', '日本', '韩国', '英国', '法国', '泰国', '印度']
+const LANGS = ['', '国语', '粤语', '英语', '日语', '韩语']
+
 const MAX_PAGES = 30
 
 export default function DiscoverPage(): JSX.Element {
@@ -34,7 +37,10 @@ export default function DiscoverPage(): JSX.Element {
     return CATEGORIES.some((c) => c.value === cat) ? (cat as Category) : 'movie'
   })
   const [year, setYear] = useState('')
+  const [area, setArea] = useState('')
+  const [lang, setLang] = useState('')
   const [sort, setSort] = useState<Sort>('hot')
+  const [fallbackSources, setFallbackSources] = useState<string[]>([])
 
   const [items, setItems] = useState<AggregatedItem[]>([])
   const [page, setPage] = useState(1)
@@ -64,11 +70,14 @@ export default function DiscoverPage(): JSX.Element {
           category,
           page: nextPage,
           year: year || undefined,
+          area: area || undefined,
+          lang: lang || undefined,
           sort
         })) as BrowseResponse
         if (id !== seq.current) return
 
         setPageCount(res.pageCount)
+        if (replace) setFallbackSources(res.fallbackSources ?? [])
         setItems((prev) => {
           if (replace) return res.items
           const seen = new Set(prev.map((it) => it.key))
@@ -94,17 +103,18 @@ export default function DiscoverPage(): JSX.Element {
         }
       }
     },
-    [category, year, sort, toast]
+    [category, year, area, lang, sort, toast]
   )
 
   useEffect(() => {
     setItems([])
     setPage(1)
     setPageCount(0)
+    setFallbackSources([])
     setHasMore(true)
     loadingRef.current = false
     void load(1, true)
-  }, [category, year, sort, load])
+  }, [category, year, area, lang, sort, load])
 
   // 从首页/搜索页带 ?cat= 跳转时同步分类
   useEffect(() => {
@@ -149,6 +159,12 @@ export default function DiscoverPage(): JSX.Element {
             {initialLoading ? '正在连接各源片库…' : `已加载 ${items.length} 部作品`}
             {pageCount > 0 ? ` · 共约 ${pageCount} 页` : ''}
           </p>
+          {fallbackSources.length > 0 && !initialLoading && (
+            <p className="mt-1.5 text-[11px] text-amber-300/90" role="status">
+              以下来源暂不支持该分类，已按热门内容兜底展示：{fallbackSources.slice(0, 3).join('、')}
+              {fallbackSources.length > 3 ? ` 等 ${fallbackSources.length} 个` : ''}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           <IconButton icon="refresh" label="刷新" variant="plain" onClick={() => void load(1, true)} disabled={loading} />
@@ -156,7 +172,7 @@ export default function DiscoverPage(): JSX.Element {
         </div>
       </header>
 
-      <div className="stream-panel mb-6 p-3 sm:p-4">
+      <div className="discover-filters stream-panel mb-6 p-3 sm:p-4">
         <div className="mb-2 flex items-center justify-between gap-3">
           <span className="text-[11px] font-semibold text-slate-300">分类</span>
           <span className="text-[10px] text-slate-500">{CATEGORIES.find((item) => item.value === category)?.label}</span>
@@ -179,7 +195,7 @@ export default function DiscoverPage(): JSX.Element {
             </button>
           ))}
         </div>
-        <div className="mt-3 flex flex-col gap-3 border-t border-white/[0.08] pt-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 grid gap-3 border-t border-white/[0.08] pt-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_auto] lg:items-start">
           <div className="min-w-0">
             <p className="mb-2 text-[11px] font-semibold text-slate-300">年份</p>
             <div className="no-scrollbar flex gap-1 overflow-x-auto">
@@ -197,6 +213,48 @@ export default function DiscoverPage(): JSX.Element {
                   )}
                 >
                   {item || '全部年份'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="min-w-0">
+            <p className="mb-2 text-[11px] font-semibold text-slate-300">地区</p>
+            <div className="no-scrollbar flex gap-1 overflow-x-auto">
+              {AREAS.map((item) => (
+                <button
+                  key={item || 'all-areas'}
+                  type="button"
+                  aria-pressed={area === item}
+                  onClick={() => setArea(item)}
+                  className={cx(
+                    'min-h-9 shrink-0 px-2.5 text-[11px] transition',
+                    area === item
+                      ? 'bg-white/[0.1] font-medium text-white'
+                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+                  )}
+                >
+                  {item || '全部地区'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="min-w-0">
+            <p className="mb-2 text-[11px] font-semibold text-slate-300">语言</p>
+            <div className="no-scrollbar flex gap-1 overflow-x-auto">
+              {LANGS.map((item) => (
+                <button
+                  key={item || 'all-langs'}
+                  type="button"
+                  aria-pressed={lang === item}
+                  onClick={() => setLang(item)}
+                  className={cx(
+                    'min-h-9 shrink-0 px-2.5 text-[11px] transition',
+                    lang === item
+                      ? 'bg-white/[0.1] font-medium text-white'
+                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+                  )}
+                >
+                  {item || '全部语言'}
                 </button>
               ))}
             </div>

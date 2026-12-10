@@ -21,6 +21,9 @@ import {
 import { isAndroid, type ResolvedPlay } from '../mobile/platform'
 import { playbackSearchParams, type PlaybackSelection } from '@shared/playbackRecovery'
 import { loadVodPlayback } from '../lib/loadVodPlayback'
+import { getPlayerControls } from '../lib/playerBus'
+import { focusableElements, isEditableTarget } from '../lib/spatialNavigation'
+import { getTvNavigationEnabled } from '../lib/tvMode'
 
 // 播放器依赖（hls.js / mpegts.js / artplayer）单独成 chunk：启动时不下载
 const Player = lazy(() => import('../components/Player'))
@@ -231,22 +234,75 @@ export default function PlayerPage(): JSX.Element {
     if (hasNext) goEpisode(lineIndex, epIndex + 1)
   }, [hasNext, goEpisode, lineIndex, epIndex])
 
-  // 键盘快捷键：← → 上一集/下一集，Esc 返回
+  // 键盘/遥控器：桌面保留 Alt+←/→ 切集；电视模式方向键直接控制播放。
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const stealth = useStealthStore.getState()
       if (stealth.active || stealth.previewTemplate) return
-      if (e.target instanceof HTMLInputElement) return
-      if (e.key === 'Escape') nav(-1)
+      if (isEditableTarget(e.target)) return
+      if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault()
+        if (showPanel) setShowPanel(false)
+        else nav(-1)
+        return
+      }
       if (e.key.toLowerCase() === 'v') cycleFit()
       if (e.key === 'ArrowRight' && e.altKey) nextEpisode()
       if (e.key === 'ArrowLeft' && e.altKey) {
         if (epIndex > 0) goEpisode(lineIndex, epIndex - 1)
       }
+      if (!getTvNavigationEnabled()) return
+
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const inSurface = !active || active === document.body || Boolean(active.closest('[data-player-surface]'))
+      if (!inSurface) return
+
+      const controls = getPlayerControls()
+      if (showPanel && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault()
+        const panel = document.querySelector<HTMLElement>('[data-player-panel]')
+        if (panel) focusableElements(panel)[0]?.focus()
+        return
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        controls?.togglePlayback?.()
+        return
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        controls?.seekBy?.(e.key === 'ArrowRight' ? 10 : -10)
+        return
+      }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault()
+        controls?.showControls?.()
+        const bar = document.querySelector<HTMLElement>('[data-player-controls]')
+        if (bar) focusableElements(bar)[0]?.focus()
+        return
+      }
+      if (e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        controls?.toggleFullscreen?.()
+      }
+      if (e.key.toLowerCase() === 'e') {
+        e.preventDefault()
+        setShowPanel((value) => !value)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [nav, nextEpisode, epIndex, lineIndex, goEpisode, cycleFit])
+  }, [nav, nextEpisode, epIndex, lineIndex, goEpisode, cycleFit, showPanel])
+
+  // 电视模式打开选集后，焦点直接进入侧栏，避免还要从控制栏摸索方向。
+  useEffect(() => {
+    if (!showPanel || !getTvNavigationEnabled()) return
+    const timer = window.setTimeout(() => {
+      const panel = document.querySelector<HTMLElement>('[data-player-panel]')
+      if (panel) focusableElements(panel)[0]?.focus()
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [showPanel])
 
   if (loading) return <Loading title="正在准备播放…" />
   if (error) return (
@@ -262,7 +318,7 @@ export default function PlayerPage(): JSX.Element {
   return (
     <div className="relative flex h-full bg-black">
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <div className="relative flex-1 bg-black">
+        <div className="relative flex-1 bg-black" data-player-surface>
           {isAndroid ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-slate-400">
               <Loading title="正在唤起播放器…" />
@@ -291,6 +347,7 @@ export default function PlayerPage(): JSX.Element {
                 }}
                 onNext={nextEpisode}
                 hasNext={hasNext}
+                nextTitle={hasNext ? lines[lineIndex]?.episodes[epIndex + 1]?.name : undefined}
                 rate={initialRate}
                 theme={accentColor}
                 fit={fit}
@@ -305,7 +362,7 @@ export default function PlayerPage(): JSX.Element {
         </div>
 
         {/* 底部影院控制栏 */}
-        <div className="player-control-bar flex h-12 shrink-0 items-center gap-3 border-t border-white/[0.07] bg-ink-950/95 px-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl">
+        <div className="player-control-bar flex h-12 shrink-0 items-center gap-3 border-t border-white/[0.07] bg-ink-950/95 px-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl" data-player-controls>
           <button
             className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
             onClick={() => nav(-1)}
@@ -360,7 +417,7 @@ export default function PlayerPage(): JSX.Element {
             className="absolute inset-0 z-20 bg-black/50 xl:hidden"
             onClick={() => setShowPanel(false)}
           />
-          <aside className="player-episode-panel flex w-[320px] max-w-[86vw] shrink-0 flex-col border-l border-white/[0.08] bg-ink-950/95 shadow-[inset_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-2xl max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-30 max-xl:animate-slide-in-right max-xl:shadow-2xl">
+          <aside className="player-episode-panel flex w-[320px] max-w-[86vw] shrink-0 flex-col border-l border-white/[0.08] bg-ink-950/95 shadow-[inset_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-2xl max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-30 max-xl:animate-slide-in-right max-xl:shadow-2xl" data-player-panel>
             <div className="border-b border-white/[0.06] p-3.5">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-white">

@@ -37,7 +37,7 @@ export default function IconButton({
       title={label}
       aria-label={label}
       className={cx(
-        'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition duration-200 active:scale-95',
+        'ui-icon-button inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition duration-200 active:scale-95',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-40',
         active ? 'bg-accent/[0.16] text-accent-soft ring-1 ring-accent/30' : variants[variant],
         className

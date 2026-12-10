@@ -492,6 +492,10 @@ async function collectDiskSegment(
   signal: AbortSignal | undefined,
   onChunk?: (chunk: Buffer, received: number) => Promise<void>
 ): Promise<PrefetchResult> {
+  // 响应头已到达；后续由本函数按“读取进展”计时。socket 空闲计时若继续生效，
+  // 会在磁盘配额/清理阻塞时把已收到的 body 直接 dump 掉，造成无谓重试。
+  const request = (response as http.IncomingMessage & { req?: http.ClientRequest }).req
+  request?.setTimeout(0)
   const declared = response.headers['content-length'] === undefined ? undefined : Number(response.headers['content-length'])
   if (declared !== undefined && declared > PREFETCH_SEGMENT_MAX_BYTES) throw new BodyLimitError(PREFETCH_SEGMENT_MAX_BYTES)
   const writer = await storage.disk.begin(storage.key, signal, declared, storage.epoch)
@@ -784,7 +788,18 @@ export function stopPlaybackCache(sessionId: string): void {
   playbackCache = undefined
 }
 
-export function getVideoCacheStats(): { bytes: number } { return cacheDisk?.stats() ?? { bytes: 0 } }
+export function getVideoCacheStats(): { bytes: number; quotaBytes?: number; active?: VideoCacheStatus } {
+  const bytes = cacheDisk?.stats().bytes ?? 0
+  const quotaBytes = cacheConfig?.maxBytes
+  const active = playbackCache && prefetcher instanceof ContinuousSegmentPrefetcher
+    ? prefetcher.status(playbackCache.id)
+    : undefined
+  return {
+    bytes,
+    ...(quotaBytes !== undefined ? { quotaBytes } : {}),
+    ...(active && active.state !== 'idle' ? { active } : {})
+  }
+}
 
 export function clearVideoCache(): Promise<void> {
   if (cacheClear) return cacheClear

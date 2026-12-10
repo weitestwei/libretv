@@ -224,7 +224,7 @@ export default function LivePage(): JSX.Element {
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
           <button
             className={cx(
-              'mb-1.5 flex min-h-10 w-full items-center justify-between rounded-md px-3 py-2 text-left text-[12.5px] transition',
+              'live-group-btn mb-1.5 flex min-h-10 w-full items-center justify-between rounded-md px-3 py-2 text-left text-[12.5px] transition',
               favOnly
                 ? 'border border-amber-400/30 bg-amber-400/10 font-medium text-amber-200'
                 : 'border border-transparent text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
@@ -245,7 +245,7 @@ export default function LivePage(): JSX.Element {
               <button
                 key={g.name}
                 className={cx(
-                  'mb-0.5 flex min-h-10 w-full items-center justify-between rounded-md px-3 py-2 text-left text-[12.5px] transition',
+                  'live-group-btn mb-0.5 flex min-h-10 w-full items-center justify-between rounded-md px-3 py-2 text-left text-[12.5px] transition',
                   active
                     ? 'border border-accent/35 bg-accent/[0.12] font-medium text-white'
                     : 'border border-transparent text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
@@ -280,7 +280,7 @@ export default function LivePage(): JSX.Element {
       {/* 频道区域 */}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="shrink-0 border-b border-border-subtle px-4 py-3.5 sm:px-5">
-          <div className="flex items-center gap-2">
+          <div className="live-toolbar flex items-center gap-2">
             <div className="stream-control flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-md border border-border-subtle bg-surface px-3.5 transition focus-within:border-accent/50 focus-within:ring-2 focus-within:ring-accent/15">
               <Icon name="search" size={14} className="text-slate-500" />
               <input
@@ -300,7 +300,7 @@ export default function LivePage(): JSX.Element {
             <button
               onClick={() => setFavOnly((v) => !v)}
               className={cx(
-                'min-h-10 shrink-0 rounded-md px-3 py-1.5 text-[11.5px] transition',
+                'live-group-btn min-h-10 shrink-0 rounded-md px-3 py-1.5 text-[11.5px] transition',
                 favOnly
                   ? 'border border-amber-400/35 bg-amber-400/15 font-medium text-amber-200'
                   : 'border border-white/[0.06] bg-white/[0.04] text-slate-400'
@@ -316,7 +316,7 @@ export default function LivePage(): JSX.Element {
                   setFavOnly(false)
                 }}
                 className={cx(
-                  'min-h-10 shrink-0 rounded-md px-3 py-1.5 text-[11.5px] transition',
+                  'live-group-btn min-h-10 shrink-0 rounded-md px-3 py-1.5 text-[11.5px] transition',
                   g.name === currentGroup && !favOnly
                     ? 'border border-accent/40 bg-accent/20 font-medium text-white'
                     : 'border border-white/[0.06] bg-white/[0.04] text-slate-400'
@@ -451,8 +451,8 @@ export default function LivePage(): JSX.Element {
                 </div>
               )}
 
-              <div className="grid mobile-grid grid-cols-[repeat(auto-fill,minmax(196px,1fr))] gap-2.5">
-                {merged.map((item) => {
+              <div className="live-channel-grid grid mobile-grid grid-cols-[repeat(auto-fill,minmax(196px,1fr))] gap-2.5">
+                {merged.map((item, index) => {
                   const first = item.entries[0]
                   const fav = isFav(first.ch.url)
                   return (
@@ -461,6 +461,7 @@ export default function LivePage(): JSX.Element {
                       className="stream-panel group relative flex min-h-[72px] items-center gap-2.5 p-3 transition hover:border-accent/35"
                     >
                       <button
+                        {...(index === 0 ? { 'data-tv-autofocus': 'true' } : {})}
                         className="flex min-w-0 flex-1 items-center gap-3 text-left"
                         onClick={() => openChannel(item)}
                       >

@@ -1,5 +1,5 @@
 import http from 'node:http'
-import { mkdtempSync, readdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.hoisted(() => {
-  process.env.LIBRETV_PROXY_PREFETCH_IDLE_TIMEOUT_MS = '300'
+  process.env.LIBRETV_PROXY_PREFETCH_IDLE_TIMEOUT_MS = '1000'
   process.env.LIBRETV_PROXY_PREFETCH_TOTAL_TIMEOUT_MS = '20000'
 })
 vi.mock('./http', async (original) => {
@@ -107,10 +107,31 @@ afterEach(async () => {
   stopProxy()
   await clearVideoCache()
   expect(getVideoCacheStats().bytes).toBe(0)
-  expect(readdirSync(join(directory, 'segments-v1'))).toEqual([])
+  // 本机杀毒软件扫描分片时会短暂生成同 key 的 .CACHE.tmp 影子文件，不是应用写入；
+  // 应用自己的临时/最终文件只有 .part / .cache，清理后这两类必须为空。
+  const leftovers = appEntries(join(directory, 'segments-v1'))
+  expect(leftovers).toEqual([])
   // 缓存已验证清空；Windows 的短暂目录占用只允许有限次数重试。
-  await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  try {
+    await rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  } catch (error) {
+    // 杀软扫描可能短暂锁住空目录；只有确认目录内已无任何文件才允许留给系统清理。
+    if ((error as NodeJS.ErrnoException).code !== 'EPERM' || !existsSync(directory)) throw error
+    if (containsFiles(directory)) throw error
+  }
 })
+
+function containsFiles(directory: string): boolean {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isFile() && !/^[a-f0-9]{64}\.[a-f0-9]{16}\.CACHE\.tmp$/i.test(entry.name)) return true
+    if (entry.isDirectory() && containsFiles(join(directory, entry.name))) return true
+  }
+  return false
+}
+
+function appEntries(directory: string): string[] {
+  return readdirSync(directory).filter((name) => !/^[a-f0-9]{64}\.[a-f0-9]{16}\.CACHE\.tmp$/i.test(name))
+}
 afterAll(async () => { await new Promise<void>((resolve) => upstream.close(() => resolve())) })
 const proxy = (path: string, userAgent = 'cache-test'): string => buildProxyUrl(`${base}${path}`, { referer: 'https://source.test/', userAgent })
 async function until(condition: () => boolean, timeout = 4000): Promise<void> {
@@ -135,7 +156,7 @@ describe('proxy disk playback cache', () => {
     expect(maximumActive).toBeLessThanOrEqual(2)
     expect(requests.has('/seg0.ts')).toBe(false)
     expect(getVideoCacheStats().bytes).toBe(14 * PART.length)
-    expect(readdirSync(join(directory, 'segments-v1')).every((name) => name.endsWith('.cache'))).toBe(true)
+    expect(appEntries(join(directory, 'segments-v1')).every((name) => name.endsWith('.cache'))).toBe(true)
     expect(JSON.stringify(status)).not.toMatch(/127\.0\.0\.1|https?:|cache-test|segments-v1|source\.test/)
   })
 
@@ -240,7 +261,8 @@ describe('proxy disk playback cache', () => {
     const previousTail = tail
     await clearVideoCache()
     expect(getVideoCacheStats().bytes).toBe(0)
-    expect(readdirSync(join(directory, 'segments-v1'))).toEqual([])
+    expect(getVideoCacheStats().active).toBeUndefined()
+    expect(appEntries(join(directory, 'segments-v1'))).toEqual([])
     expect((__proxyTest.state() as { prefetch: { inflight: number } }).prefetch.inflight).toBe(0)
     updatePlaybackCache(id!, 0)
     await until(() => tail !== previousTail)

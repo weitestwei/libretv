@@ -38,8 +38,13 @@ export interface CategoryMeta {
   hints: string[]
 }
 
+/** 最新分类回退热词：按当前年份生成，避免硬编码年份随时间失效 */
+function latestKeyword(): string {
+  return String(new Date().getFullYear())
+}
+
 export const CATEGORIES: CategoryMeta[] = [
-  { id: 'latest', label: '最新更新', keyword: '2025', hints: [] },
+  { id: 'latest', label: '最新更新', keyword: latestKeyword(), hints: [] },
   { id: 'movie', label: '电影', keyword: '电影', hints: ['电影'] },
   {
     id: 'tv',
@@ -255,6 +260,8 @@ interface SourceBrowse {
   source: SourceConfig
   result: SourceSearchResult
   page: VodPage
+  /** 本源本次是否走了热词兜底（分类浏览未命中） */
+  fallback?: boolean
 }
 
 async function browseOneSource(
@@ -265,7 +272,8 @@ async function browseOneSource(
   sort: SortMode,
   settings: AppSettings,
   budgetMs: number,
-  generation: number
+  generation: number,
+  filters: { area?: string; lang?: string } = {}
 ): Promise<SourceBrowse> {
   const started = Date.now()
   const deadline = started + budgetMs
@@ -300,21 +308,23 @@ async function browseOneSource(
       const classes = await loadClasses(source, settings, generation, deadline)
       const typeId = matchTypeId(classes, category)
       if (typeId) {
-        vodPage = await cmsBrowse(source, { typeId, page, year, order }, opts)
+        vodPage = await cmsBrowse(source, { typeId, page, year, area: filters.area, lang: filters.lang, order }, opts)
       }
     } else {
-      vodPage = await cmsBrowse(source, { page, year, order }, opts)
+      vodPage = await cmsBrowse(source, { page, year, area: filters.area, lang: filters.lang, order }, opts)
     }
   } catch (err) {
     error = err instanceof Error ? err.message : String(err)
   }
 
   // 分类不被支持 / 返回空：退回热词搜索，保证内容不空（预算耗尽时会立即失败）
+  let usedFallback = false
   if (!vodPage || vodPage.items.length === 0) {
     try {
       const items = await cmsSearch(source, meta.keyword, page, opts)
       vodPage = { items, page, pageCount: 0, total: 0, classes: vodPage?.classes ?? [] }
       error = undefined
+      usedFallback = items.length > 0
     } catch (err) {
       error = error ?? (err instanceof Error ? err.message : String(err))
       vodPage = vodPage ?? { items: [], page, pageCount: 0, total: 0, classes: [] }
@@ -325,6 +335,7 @@ async function browseOneSource(
   return {
     source,
     page: vodPage,
+    fallback: usedFallback,
     result: {
       sourceId: source.id,
       sourceName: source.name,
@@ -336,10 +347,13 @@ async function browseOneSource(
   }
 }
 
+/** 退回热词搜索前标注来源：分类浏览未命中时，界面应能告知用户这是兜底结果而非真实分类 */
 export interface BrowseOptions {
   category: CatalogCategory
   page?: number
   year?: string
+  area?: string
+  lang?: string
   sort?: SortMode
 }
 
@@ -352,6 +366,8 @@ export async function browseCatalog(
   const category = CATEGORY_MAP.has(options.category) ? options.category : 'latest'
   const page = Math.max(1, options.page ?? 1)
   const year = options.year ?? ''
+  const area = options.area ?? ''
+  const lang = options.lang ?? ''
   const sort = options.sort ?? 'new'
   const generation = cacheGeneration
   const fingerprint = catalogSourceKey(sources, settings.defaultUserAgent)
@@ -360,7 +376,7 @@ export async function browseCatalog(
     return { items: [], page, pageCount: 0, total: 0, stats: [], cached: false }
   }
 
-  const key = `browse:${category}:${page}:${year}:${sort}:${fingerprint}`
+  const key = `browse:${category}:${page}:${year}:${area}:${lang}:${sort}:${fingerprint}`
   if (!force) {
     const cached = getCached<BrowseResponse>(key)
     if (cached) return { ...cached, cached: true }
@@ -375,7 +391,8 @@ export async function browseCatalog(
       sort,
       settings,
       sourceBudget(source.id, settings, force),
-      generation
+      generation,
+      { area: area || undefined, lang: lang || undefined }
     )
   )
 
@@ -398,6 +415,7 @@ export async function browseCatalog(
 
   const pageCounts = results.map((r) => r.page.pageCount).filter((n) => n > 0)
   const totals = results.map((r) => r.page.total).filter((n) => n > 0)
+  const fallbackSources = results.filter((r) => r.fallback).map((r) => r.source.name)
 
   const response: BrowseResponse = {
     items: aggregateResults(results.map((r) => r.result)),
@@ -405,7 +423,8 @@ export async function browseCatalog(
     pageCount: pageCounts.length > 0 ? Math.max(...pageCounts) : 0,
     total: totals.length > 0 ? Math.max(...totals) : 0,
     stats,
-    cached: false
+    cached: false,
+    ...(fallbackSources.length > 0 ? { fallbackSources } : {})
   }
   // 首页第一页的空结果通常是网络抖动/源站临时失败，不缓存，方便下一次自动重试；
   // 翻页到底产生的空页仍然缓存，避免重复请求。

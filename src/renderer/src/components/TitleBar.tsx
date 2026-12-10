@@ -127,7 +127,7 @@ export default function TitleBar({ minimal = false }: Props): JSX.Element {
             <Icon name="search" size={12} />
           </button>
         )}
-        <button className={btn} title="最小化" onClick={() => void window.libretv.window.minimize()}>
+        <button className={btn} title="最小化" data-dpad-skip onClick={() => void window.libretv.window.minimize()}>
           <svg width="10" height="10" viewBox="0 0 10 10">
             <line x1="1" y1="5" x2="9" y2="5" stroke="currentColor" strokeWidth="1.2" />
           </svg>
@@ -135,6 +135,7 @@ export default function TitleBar({ minimal = false }: Props): JSX.Element {
         <button
           className={btn}
           title={maximized ? '还原' : '最大化'}
+          data-dpad-skip
           onClick={() => void window.libretv.window.maximize()}
         >
           {maximized ? (
@@ -151,6 +152,7 @@ export default function TitleBar({ minimal = false }: Props): JSX.Element {
         <button
           className="no-drag flex h-8 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-500 hover:text-white sm:w-10"
           title="关闭"
+          data-dpad-skip
           onClick={() => void window.libretv.window.close()}
         >
           <svg width="10" height="10" viewBox="0 0 10 10">

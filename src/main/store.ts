@@ -90,7 +90,14 @@ const DEFAULT_SOURCES: Array<Pick<SourceConfig, 'name' | 'api'> & { introducedIn
   { name: '创享资源', api: 'https://ys.cxkjg.cn/api/provide/vod', introducedIn: 3 },
   // v4：2026-11 横评胜出——全程 0 卡片的稳定源
   { name: '速播资源', api: 'https://subocaiji.com/api.php/provide/vod', introducedIn: 4 },
-  { name: '新浪资源', api: 'https://api.xinlangapi.com/xinlangapi.php/provide/vod', introducedIn: 4 }
+  { name: '新浪资源', api: 'https://api.xinlangapi.com/xinlangapi.php/provide/vod', introducedIn: 4 },
+  // v5：从 TVBox 配置中提取标准苹果 CMS 接口（只保留本次实测可返回 JSON 列表和播放地址的地址）
+  { name: '量子资源', api: 'https://lzizy1.com/api.php/provide/vod', introducedIn: 5 },
+  { name: '火狐资源', api: 'https://hhzyapi.com/api.php/provide/vod', introducedIn: 5 },
+  { name: '虎牙采集', api: 'https://www.huyaapi.com/api.php/provide/vod/from/hym3u8', introducedIn: 5 },
+  { name: '暴风资源', api: 'https://app.bfzyapi.com/api.php/provide/vod', introducedIn: 5 },
+  { name: '百度采集', api: 'https://api.apibdzy.com/api.php/provide/vod', introducedIn: 5 },
+  { name: '淘片资源', api: 'https://taopianapi.com/cjapi/mc/vod/json.html', introducedIn: 5 }
 ]
 
 /** 从新安装中移除、并在升级时自动停用的失效默认源。
@@ -106,7 +113,7 @@ const RETIRED_DEFAULT_APIS = [
 ]
 
 /** 当前默认源版本：升级时代码里 +1 并在 DEFAULT_SOURCES 加 introducedIn 对应项 */
-const CURRENT_DEFAULTS_VERSION = 4
+const CURRENT_DEFAULTS_VERSION = 5
 
 /** 内置直播源版本：新增/替换内置频道时 +1 */
 const CURRENT_LIVE_DEFAULTS_VERSION = 1

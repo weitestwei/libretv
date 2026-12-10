@@ -132,6 +132,10 @@ export default function MinePage(): JSX.Element {
         清理目录缓存
       </button>
 
+      <div className="surface-card mt-3 overflow-hidden p-0">
+        <Row to="/downloads" icon="download" label="下载与缓存" hint="分片缓存占用与当前集进度" last />
+      </div>
+
       <p className="mt-4 px-1 text-[12px] leading-relaxed text-text-tertiary">
         本软件仅聚合第三方公开接口，不存储、不提供任何影视内容。所播放内容均由第三方源站提供，
         请遵守当地法律法规与版权要求。

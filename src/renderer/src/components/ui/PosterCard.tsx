@@ -40,7 +40,7 @@ export default function PosterCard({
       <div className="media-poster-art">
         <Poster src={pic} alt={title} className="h-full w-full" />
         {(badge || remarks) && (
-          <span className="absolute left-2 top-2 max-w-[calc(100%-16px)] truncate bg-black/78 px-2 py-1 text-[10px] font-semibold text-white">
+          <span className="media-poster-badge absolute left-2 top-2 max-w-[calc(100%-16px)] truncate bg-black/78 px-2 py-1 text-[10px] font-semibold text-white">
             {badge ?? remarks}
           </span>
         )}
@@ -49,7 +49,7 @@ export default function PosterCard({
             {String(rank).padStart(2, '0')}
           </span>
         )}
-        <span className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-white text-black opacity-0 transition-opacity group-hover:opacity-100">
+        <span className="media-poster-play absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-white text-black opacity-0 transition-opacity group-hover:opacity-100">
           <Icon name="play" size={13} className="ml-0.5" />
         </span>
         {typeof progress === 'number' && progress > 0 && (
@@ -58,9 +58,9 @@ export default function PosterCard({
           </div>
         )}
       </div>
-      <p className="mt-2 truncate text-[13px] font-semibold text-text-primary transition-colors group-hover:text-accent-soft">{title}</p>
+      <p className="media-poster-title mt-2 truncate text-[13px] font-semibold text-text-primary transition-colors group-hover:text-accent-soft">{title}</p>
       {(meta || sourceLabel || sourceCount) && (
-        <div className="mt-0.5 flex min-h-4 items-center justify-between gap-2 text-[11px] text-text-tertiary">
+        <div className="media-poster-meta mt-0.5 flex min-h-4 items-center justify-between gap-2 text-[11px] text-text-tertiary">
           <span className="truncate">{sourceLabel ?? meta}</span>
           {sourceCount !== undefined && sourceCount > 0 && <span className="shrink-0">{sourceCount} 源</span>}
         </div>

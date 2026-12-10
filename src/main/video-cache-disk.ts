@@ -54,9 +54,9 @@ export class VideoCacheDisk {
       return Number(stats.bavail) * Number(stats.bsize)
     })
     for (const name of readdirSync(this.directory)) {
-      if (/^[a-f0-9]{64}\.[a-f0-9]{16}\.part$/.test(name)) {
+      if (/^[a-f0-9]{64}\.[a-f0-9]{16}\.(?:part|cache\.tmp)$/i.test(name)) {
         try { unlinkSync(join(this.directory, name)) } catch { /* 下次再回收 */ }
-      } else if (/^[a-f0-9]{64}(?:\.[a-f0-9]{16})?\.cache$/.test(name)) {
+      } else if (/^[a-f0-9]{64}(?:\.[a-f0-9]{16})?\.cache$/i.test(name)) {
         const path = join(this.directory, name)
         const stat = statSync(path)
         if (!stat.isFile()) continue
@@ -185,10 +185,17 @@ export class VideoCacheDisk {
           if (!valid()) throw new Error('缓存写入已取消')
           await rename(temporary, destination)
           moved = true
-          if (!valid()) throw new Error('缓存写入已取消')
+          if (!valid()) {
+            // rename 后取消：必须把已落地的 .cache 一并删掉，否则 clear 后会残留半成品文件。
+            await unlink(destination).catch(() => undefined)
+            throw new Error('缓存写入已取消')
+          }
           const previous = this.entries.get(key)
           if (previous) await unlink(previous.path).catch(() => undefined)
-          if (!valid()) throw new Error('缓存写入已取消')
+          if (!valid()) {
+            await unlink(destination).catch(() => undefined)
+            throw new Error('缓存写入已取消')
+          }
           const entry: Entry = { key, path: destination, size, contentType, readers: 0 }
           this.entries.set(key, entry)
           this.committedBytes += size - (previous?.size ?? 0)
@@ -199,7 +206,11 @@ export class VideoCacheDisk {
           ended = true
           detach()
           return entry
-        }).catch(async (error: unknown) => { await dispose(); throw error })
+        }).catch(async (error: unknown) => {
+          if (released) throw error
+          await dispose()
+          throw error
+        })
         // abort/clear 等待整个 sync/close/rename 事务，不能只等 append。
         serial = operation.then(() => undefined, () => undefined)
         return operation
@@ -236,6 +247,16 @@ export class VideoCacheDisk {
         this.entries.delete(key)
         this.committedBytes -= entry.size
       }
+      // 回收已退休写入可能遗留的临时文件（含历史 .CACHE.tmp 命名残留），只碰本目录签名文件。
+      try {
+        for (const name of readdirSync(this.directory)) {
+          if (/^[a-f0-9]{64}\.[a-f0-9]{16}\.(?:part|cache\.tmp)$/i.test(name)) {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              try { await unlink(join(this.directory, name)); break } catch { /* Windows 短暂占用时有限重试 */ }
+            }
+          }
+        }
+      } catch { /* 目录不存在时视为已清空 */ }
     })()
     const promise = operation.finally(() => { if (this.clearing === promise) this.clearing = undefined })
     this.clearing = promise

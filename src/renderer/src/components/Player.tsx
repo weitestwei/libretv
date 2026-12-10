@@ -28,6 +28,8 @@ export interface PlayerProps {
   /** 自定义插片：下一集按钮 */
   onNext?: () => void
   hasNext?: boolean
+  /** 片尾即将播放卡片展示的下一集名称；无下一集时不展示 */
+  nextTitle?: string
   className?: string
   /** 初始倍速（默认 1） */
   rate?: number
@@ -82,7 +84,8 @@ function playM3u8(
   art: Artplayer,
   live = false,
   onState?: (state: MediaState) => void,
-  onRefresh?: () => void
+  onRefresh?: () => void,
+  onManifest?: (hls: Hls) => void
 ): void {
   destroyExtra(art)
   if (Hls.isSupported()) {
@@ -126,6 +129,7 @@ function playM3u8(
     hls.loadSource(url)
     hls.attachMedia(video)
     hlsStore.set(art, hls)
+    onManifest?.(hls)
 
     let mediaRecoveries = 0
     let networkRecoveries = 0
@@ -173,7 +177,7 @@ function playM3u8(
             hls.destroy()
             hlsStore.delete(art)
             onState?.('error')
-            art.notice.show = '播放失败：网络无法连接，请切换线路'
+            art.notice.show = '网络连接不稳定，正在自动恢复…'
           }
           break
         case Hls.ErrorTypes.MEDIA_ERROR:
@@ -184,14 +188,14 @@ function playM3u8(
             hls.destroy()
             hlsStore.delete(art)
             onState?.('error')
-            art.notice.show = '播放失败：视频编码异常，请切换线路'
+            art.notice.show = '画面解码暂时失败，正在尝试恢复…'
           }
           break
         default:
           hls.destroy()
           hlsStore.delete(art)
           onState?.('error')
-          art.notice.show = '播放失败：视频源不可用'
+          art.notice.show = '这条线路暂时不可用，正在为你恢复…'
           break
       }
     })
@@ -257,6 +261,7 @@ export default function Player({
   onEnded,
   onNext,
   hasNext,
+  nextTitle,
   className,
   rate = 1,
   theme = '#e44c34',
@@ -267,14 +272,15 @@ export default function Player({
   const startedRef = useRef(false)
   const [mediaState, setMediaState] = useState<MediaState>('loading')
   const [cacheStatus, setCacheStatus] = useState<VideoCacheStatus | null>(null)
+  const [showUpNext, setShowUpNext] = useState(false)
   const fitRef = useRef<VideoFit>(fit)
   fitRef.current = fit
   /** 已预热过的 seek 位置，避免拖动过程中重复发 IPC */
   const lastWarmRef = useRef(0)
 
   // 回调引用，避免重建播放器
-  const cbRef = useRef({ onProgress, onRefresh, onEnded, onNext, hasNext })
-  cbRef.current = { onProgress, onRefresh, onEnded, onNext, hasNext }
+  const cbRef = useRef({ onProgress, onRefresh, onEnded, onNext, hasNext, nextTitle })
+  cbRef.current = { onProgress, onRefresh, onEnded, onNext, hasNext, nextTitle }
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -287,13 +293,132 @@ export default function Player({
 
     const type = mediaTypeOf(url)
     let resumePending = !live && startAt > 3
+    const trackSettingsAdded = new Set<string>()
+    const upsertTrackSetting = (name: string, setting: Parameters<Artplayer['setting']['add']>[0]): void => {
+      if (disposed) return
+      try {
+        if (trackSettingsAdded.has(name)) art.setting.update(setting as never)
+        else {
+          art.setting.add(setting as never)
+          trackSettingsAdded.add(name)
+        }
+      } catch {
+        /* 清单未解析完成时设置面板可能不可用 */
+      }
+    }
+    const levelLabel = (level: { height?: number; width?: number; bitrate?: number; name?: string }): string => {
+      if (level.name && level.name.trim() && !/^\d+$/.test(level.name.trim())) return level.name.trim()
+      if (level.height && level.height > 0) return `${level.height}P`
+      if (level.bitrate && level.bitrate > 0) return `${Math.round(level.bitrate / 1000)} kbps`
+      return '未知清晰度'
+    }
+    const syncHlsSettings = (hls: Hls): void => {
+      if (disposed || live) return
+      const levels = hls.levels ?? []
+      if (levels.length > 1) {
+        const current = hls.currentLevel
+        upsertTrackSetting('quality', {
+          name: 'quality',
+          html: '清晰度',
+          tooltip: current >= 0 && levels[current] ? levelLabel(levels[current]) : '自动',
+          selector: [
+            { html: '自动', default: hls.manualLevel === -1 },
+            ...levels.map((level, index) => ({
+              html: levelLabel(level),
+              default: index === hls.manualLevel
+            }))
+          ],
+          onSelect(item: { html: string }) {
+            const label = String(item.html)
+            try {
+              if (label === '自动') hls.currentLevel = -1
+              else {
+                const nextIndex = levels.findIndex((level) => levelLabel(level) === label)
+                if (nextIndex >= 0) hls.currentLevel = nextIndex
+              }
+              art.notice.show = label === '自动' ? '清晰度已切换为自动' : `清晰度已切换为 ${label}`
+            } catch {
+              art.notice.show = '清晰度切换失败，请稍后重试'
+            }
+            // 刷新选择态，避免面板残留旧选中项
+            syncHlsSettings(hls)
+          }
+        } as never)
+      }
+      const audioTracks = hls.allAudioTracks ?? []
+      if (audioTracks.length > 1) {
+        upsertTrackSetting('audio-track', {
+          name: 'audio-track',
+          html: '音轨',
+          tooltip: audioTracks[hls.audioTrack]?.name ?? '默认',
+          selector: audioTracks.map((track, index) => ({
+            html: track.name || track.lang || `音轨 ${index + 1}`,
+            default: index === hls.audioTrack
+          })),
+          onSelect(item: { html: string }) {
+            const label = String(item.html)
+            const nextIndex = audioTracks.findIndex((track) => (track.name || track.lang || `音轨 ${audioTracks.indexOf(track) + 1}`) === label)
+            try {
+              if (nextIndex >= 0) hls.audioTrack = nextIndex
+              art.notice.show = `音轨已切换为 ${label}`
+            } catch {
+              art.notice.show = '音轨切换失败，请稍后重试'
+            }
+            syncHlsSettings(hls)
+          }
+        } as never)
+      }
+      const subtitleTracks = hls.allSubtitleTracks ?? []
+      if (subtitleTracks.length > 0) {
+        upsertTrackSetting('subtitle-track', {
+          name: 'subtitle-track',
+          html: '字幕',
+          tooltip: hls.subtitleDisplay && subtitleTracks[hls.subtitleTrack]
+            ? (subtitleTracks[hls.subtitleTrack].name || subtitleTracks[hls.subtitleTrack].lang || '已开启')
+            : '关闭',
+          selector: [
+            { html: '关闭', default: !hls.subtitleDisplay },
+            ...subtitleTracks.map((track, index) => ({
+              html: track.name || track.lang || `字幕 ${index + 1}`,
+              default: hls.subtitleDisplay && index === hls.subtitleTrack
+            }))
+          ],
+          onSelect(item: { html: string }) {
+            const label = String(item.html)
+            try {
+              if (label === '关闭') {
+                hls.subtitleDisplay = false
+                art.notice.show = '字幕已关闭'
+              } else {
+                const nextIndex = subtitleTracks.findIndex((track) => (track.name || track.lang || `字幕 ${subtitleTracks.indexOf(track) + 1}`) === label)
+                if (nextIndex >= 0) {
+                  hls.subtitleTrack = nextIndex
+                  hls.subtitleDisplay = true
+                }
+                art.notice.show = `字幕已切换为 ${label}`
+              }
+            } catch {
+              art.notice.show = '字幕切换失败，请稍后重试'
+            }
+            syncHlsSettings(hls)
+          }
+        } as never)
+      }
+    }
     const art = new Artplayer({
       container: containerRef.current,
       url,
       type,
       customType: {
         m3u8: (video, source, instance) => playM3u8(video, source, instance, live, updateState,
-          cbRef.current.onRefresh ? () => requestRefresh(true) : undefined),
+          cbRef.current.onRefresh ? () => requestRefresh(true) : undefined,
+          (hls) => {
+            if (disposed) return
+            hls.on(Hls.Events.MANIFEST_PARSED, () => syncHlsSettings(hls))
+            hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => syncHlsSettings(hls))
+            hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => syncHlsSettings(hls))
+            hls.on(Hls.Events.LEVEL_SWITCHED, () => syncHlsSettings(hls))
+          }),
         flv: (video, source, instance) => playFlv(video, source, instance, updateState)
       },
       autoplay: true,
@@ -419,6 +544,40 @@ export default function Player({
       restoreFullscreen: () => {
         try {
           art.fullscreen = true
+        } catch {
+          /* 浏览器可能拒绝非用户手势触发的全屏，忽略即可 */
+        }
+      },
+      togglePlayback: () => {
+        try {
+          art.toggle()
+        } catch {
+          /* ignore */
+        }
+      },
+      seekBy: (seconds) => {
+        if (live || disposed || art.isDestroy) return
+        try {
+          const duration = art.duration
+          const next = Number.isFinite(duration) && duration > 0
+            ? Math.max(0, Math.min(duration - 0.5, art.currentTime + seconds))
+            : Math.max(0, art.currentTime + seconds)
+          art.currentTime = next
+          art.notice.show = seconds > 0 ? `快进 ${Math.round(seconds)} 秒` : `快退 ${Math.round(-seconds)} 秒`
+        } catch {
+          /* ignore */
+        }
+      },
+      showControls: () => {
+        try {
+          art.controls.show = true
+        } catch {
+          /* ignore */
+        }
+      },
+      toggleFullscreen: () => {
+        try {
+          art.fullscreen = !art.fullscreen
         } catch {
           /* 浏览器可能拒绝非用户手势触发的全屏，忽略即可 */
         }
@@ -563,6 +722,12 @@ export default function Player({
 
     art.on('video:timeupdate', () => {
       if (!startedRef.current && art.currentTime > 0.5) startedRef.current = true
+      if (!live && cbRef.current.hasNext && cbRef.current.nextTitle && art.duration > 0) {
+        const remaining = art.duration - art.currentTime
+        setShowUpNext(remaining > 0 && remaining <= 15)
+      } else if (showUpNext) {
+        setShowUpNext(false)
+      }
     })
 
     // 拖动进度条过程中就预热目标位置：松手时目标分片往往已经在本地缓存里。
@@ -583,6 +748,9 @@ export default function Player({
         vodStableSince = 0
         void cacheClient?.update()
         warmSeek(art.video.currentTime)
+        if (!live && cbRef.current.hasNext && cbRef.current.nextTitle && art.duration > 0) {
+          setShowUpNext(art.duration - art.currentTime <= 15)
+        }
       } catch {
         /* ignore */
       }
@@ -611,6 +779,7 @@ export default function Player({
     art.on('video:pause', () => report(true))
     art.on('video:ended', () => {
       if (disposed) return
+      setShowUpNext(false)
       if (live) {
         // 直播列表窗口播到末尾不是“播完”，回到直播边缘继续
         goLive()
@@ -710,6 +879,29 @@ export default function Player({
               }}
             >刷新播放地址并重试</button>
           )}
+          {mediaState === 'error' && <p className="max-w-[420px] px-4 text-center text-[11px] leading-5 text-white/55">已优先自动恢复播放地址；如仍失败，可切换线路或返回详情换源。</p>}
+        </div>
+      )}
+      {!live && showUpNext && hasNext && nextTitle && (
+        <div className="pointer-events-auto absolute bottom-16 right-3 z-[7] w-[248px] max-w-[82vw] rounded-xl border border-white/10 bg-black/80 p-3 text-left shadow-2xl backdrop-blur-md" role="status">
+          <p className="text-[10px] font-medium tracking-[0.14em] text-white/55">即将播放</p>
+          <p className="mt-1 truncate text-[13px] font-semibold text-white">{nextTitle}</p>
+          <div className="mt-2.5 flex gap-2">
+            <button
+              type="button"
+              className="rounded-full bg-white px-3 py-1.5 text-[11px] font-medium text-black transition hover:bg-white/85"
+              onClick={() => cbRef.current.onNext?.()}
+            >
+              立即播放
+            </button>
+            <button
+              type="button"
+              className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-white/80 transition hover:bg-white/10"
+              onClick={() => setShowUpNext(false)}
+            >
+              稍后再看
+            </button>
+          </div>
         </div>
       )}
     </div>

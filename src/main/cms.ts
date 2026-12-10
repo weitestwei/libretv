@@ -17,6 +17,10 @@ export interface CmsBrowseOptions {
   /** 分类 ID（苹果CMS 的 t 参数） */
   typeId?: string | number
   year?: string
+  /** 地区（苹果CMS 的 area 参数，部分源支持） */
+  area?: string
+  /** 语言（苹果CMS 的 lang 参数，部分源支持） */
+  lang?: string
   /** 苹果CMS 排序字段：vod_time / vod_hits / vod_score */
   order?: string
   page?: number
@@ -104,6 +108,8 @@ export async function cmsBrowse(
   const params: Record<string, string> = { pg: String(options.page ?? 1) }
   if (options.typeId !== undefined && options.typeId !== '') params.t = String(options.typeId)
   if (options.year) params.year = options.year
+  if (options.area) params.area = options.area
+  if (options.lang) params.lang = options.lang
   if (options.order) params.order = options.order
 
   const modes = ['detail', 'videolist', 'list']

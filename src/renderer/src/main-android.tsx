@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import App from './App'
 import './assets/global.css'
+import './assets/tv.css'
+import { applyTvNavigation } from './lib/tvMode'
 import { androidApi, installAndroidBridge } from './mobile/androidBridge'
 import { installAndroidBackHandler } from './mobile/backHandler'
 
@@ -12,6 +14,7 @@ installAndroidBackHandler()
 
 // 移动端样式钩子：global.css 里所有 [data-platform='android'] 规则生效
 document.documentElement.dataset.platform = 'android'
+applyTvNavigation()
 
 const rootEl = document.getElementById('root')!
 

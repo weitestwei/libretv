@@ -2,6 +2,8 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import IconButton from './IconButton'
 import { cx } from '../../lib/utils'
+import { isAndroid } from '../../mobile/platform'
+import { registerAndroidBackHandler } from '../../mobile/backHandler'
 
 type Side = 'bottom' | 'center' | 'right'
 
@@ -34,14 +36,23 @@ export default function Sheet({
 }: Props): JSX.Element | null {
   const panelRef = useRef<HTMLDivElement>(null)
   const restoreRef = useRef<HTMLElement | null>(null)
+  // 父组件常传内联 onClose；用 ref 固定监听器，避免每次渲染都清理并重设焦点。
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
 
   useEffect(() => {
     if (!open) return
+    const unregisterBackHandler = isAndroid
+      ? registerAndroidBackHandler(() => {
+          closeRef.current()
+          return true
+        })
+      : undefined
     restoreRef.current = document.activeElement as HTMLElement | null
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        onClose()
+        closeRef.current()
       }
       if (e.key === 'Tab' && panelRef.current) {
         const nodes = panelRef.current.querySelectorAll<HTMLElement>(
@@ -63,18 +74,22 @@ export default function Sheet({
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const timer = window.setTimeout(() => {
-      const first = panelRef.current?.querySelector<HTMLElement>(
+      const body = panelRef.current?.querySelector<HTMLElement>('[data-sheet-body]')
+      const first = body?.querySelector<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      ) ?? panelRef.current?.querySelector<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
       )
       ;(first ?? panelRef.current)?.focus()
     }, 30)
     return () => {
+      unregisterBackHandler?.()
       document.removeEventListener('keydown', onKey, true)
       document.body.style.overflow = prevOverflow
       window.clearTimeout(timer)
       restoreRef.current?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 
@@ -105,7 +120,7 @@ export default function Sheet({
         className={cx(
           'stream-sheet-panel flex max-h-[92vh] flex-col overflow-hidden border border-white/[0.09] bg-ink-900/[0.97] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_40px_100px_-40px_rgba(0,0,0,1)] backdrop-blur-2xl',
           panelClass,
-          side === 'bottom' && 'max-h-[88vh]',
+          side === 'bottom' && 'stream-sheet-panel-bottom max-h-[88vh]',
           className
         )}
         onClick={(e) => e.stopPropagation()}
@@ -130,7 +145,7 @@ export default function Sheet({
             />
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4" data-sheet-body>{children}</div>
         {footer && (
           <div className="shrink-0 border-t border-white/[0.07] bg-ink-900/95 px-5 py-3">{footer}</div>
         )}

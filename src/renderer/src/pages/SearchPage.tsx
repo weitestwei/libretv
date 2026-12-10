@@ -13,6 +13,7 @@ import { addSearchHistory, clearSearchHistory, getSearchHistory, removeSearchHis
 import { useAppStore } from '../state/app'
 import { isAndroid } from '../mobile/platform'
 import { cx } from '../lib/utils'
+import { getTvNavigationEnabled } from '../lib/tvMode'
 
 const HOT_WORDS = ['哪吒之魔童闹海', '流浪地球2', '庆余年', '狂飙', '仙逆', '唐探1900', '碟中谍8', '封神第二部']
 
@@ -110,7 +111,7 @@ export default function SearchPage(): JSX.Element {
   )
 
   useEffect(() => {
-    if (!isAndroid) inputRef.current?.focus()
+    if (!isAndroid && !getTvNavigationEnabled()) inputRef.current?.focus()
   }, [])
 
   useEffect(() => {

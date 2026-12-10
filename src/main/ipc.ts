@@ -427,7 +427,7 @@ export function registerIpc(isTrustedSender: (event: IpcMainInvokeEvent) => bool
 
   handle(
     IPC.browse,
-    async (_e, payload: { category: CatalogCategory; page?: number; year?: string; sort?: SortMode }): Promise<BrowseResponse> => {
+    async (_e, payload: { category: CatalogCategory; page?: number; year?: string; area?: string; lang?: string; sort?: SortMode }): Promise<BrowseResponse> => {
       const { settings } = db()
       return browseCatalog(settings, db().sources.filter((s) => s.enabled && isSupportedSource(s)), payload)
     }
@@ -946,7 +946,13 @@ export function registerIpc(isTrustedSender: (event: IpcMainInvokeEvent) => bool
 
   handle(IPC.cacheStats, () => {
     configurePlaybackCache()
-    return { ...getCacheStats(), videoBytes: getVideoCacheStats().bytes }
+    const video = getVideoCacheStats()
+    return {
+      ...getCacheStats(),
+      videoBytes: video.bytes,
+      ...(video.quotaBytes !== undefined ? { videoQuotaBytes: video.quotaBytes } : {}),
+      ...(video.active ? { activeVideoCache: video.active } : {})
+    }
   })
 
   handle(IPC.cacheClear, async () => {

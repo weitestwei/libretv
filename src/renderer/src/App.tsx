@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
 import BottomNav from './components/BottomNav'
+import SpatialNavigation from './components/SpatialNavigation'
 import Toast from './components/Toast'
 import Loading from './components/Loading'
 import HomePage from './pages/HomePage'
@@ -12,6 +13,7 @@ import { useMusicStore } from './state/music'
 import { useStealthStore } from './state/stealth'
 import { isAndroid } from './mobile/platform'
 import { applyAccent } from './lib/prefs'
+import { applyTvNavigation, useTvLayout } from './lib/tvMode'
 import { checkForUpdatesOnStartup } from './state/updates'
 
 // 首屏只保留 HomePage；其余页面按路由懒加载，避免把播放器/音乐/设置等代码塞进启动包
@@ -22,6 +24,7 @@ const PlayerPage = lazy(() => import('./pages/PlayerPage'))
 const LivePage = lazy(() => import('./pages/LivePage'))
 const LivePlayerPage = lazy(() => import('./pages/LivePlayerPage'))
 const FavoritesPage = lazy(() => import('./pages/FavoritesPage'))
+const DownloadsPage = lazy(() => import('./pages/DownloadsPage'))
 const HistoryPage = lazy(() => import('./pages/HistoryPage'))
 const SourcesPage = lazy(() => import('./pages/SourcesPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
@@ -47,9 +50,11 @@ export default function App(): JSX.Element {
   const stealthActive = useStealthStore((s) => s.active)
   const stealthPreview = useStealthStore((s) => s.previewTemplate)
   const location = useLocation()
+  const tvLayout = useTvLayout()
 
   useEffect(() => {
     applyAccent()
+    applyTvNavigation()
     void loadSettings()
     void loadHistory()
     if (!isAndroid) {
@@ -148,6 +153,7 @@ export default function App(): JSX.Element {
         <Route path="/detail/:sourceId/:vodId" element={<DetailPage />} />
         <Route path="/live" element={<LivePage />} />
         <Route path="/favorites" element={<FavoritesPage />} />
+        <Route path="/downloads" element={<DownloadsPage />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/sources" element={<SourcesPage />} />
         <Route path="/settings" element={<SettingsPage />} />
@@ -174,6 +180,7 @@ export default function App(): JSX.Element {
               <Route path="/live-watch" element={<LivePlayerPage />} />
             </Routes>
           </Suspense>
+          <SpatialNavigation />
           <Toast />
         </div>
       )
@@ -192,19 +199,27 @@ export default function App(): JSX.Element {
               <NowPlayingPage />
             </Suspense>
           </div>
+          <SpatialNavigation />
           <Toast />
         </div>
       )
     }
     return (
-      <div className="flex h-full flex-col bg-canvas" style={{ paddingTop: 'var(--safe-top, env(safe-area-inset-top))' }}>
-        <main className="min-h-0 flex-1 overflow-y-auto">
-          <div key={location.pathname} className="page-enter">
-            {routes}
-          </div>
-        </main>
-        <MiniPlayer compact />
-        {!location.pathname.startsWith('/detail/') && <BottomNav />}
+      <div
+        className="tv-app-shell flex h-full bg-canvas"
+        style={{ paddingTop: 'calc(var(--safe-top, env(safe-area-inset-top)) + var(--tv-safe-y, 0px))' }}
+      >
+        {tvLayout && <Sidebar />}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+            <div key={location.pathname} className="page-enter">
+              {routes}
+            </div>
+          </main>
+          <MiniPlayer compact={!tvLayout} />
+          {!tvLayout && !location.pathname.startsWith('/detail/') && <BottomNav />}
+        </div>
+        <SpatialNavigation />
         <Toast />
       </div>
     )
@@ -222,6 +237,7 @@ export default function App(): JSX.Element {
             </Routes>
           </Suspense>
         </div>
+        <SpatialNavigation />
         <Toast />
         {stealthLayer}
       </div>
@@ -237,6 +253,7 @@ export default function App(): JSX.Element {
             <NowPlayingPage />
           </Suspense>
         </div>
+        <SpatialNavigation />
         <Toast />
         {stealthLayer}
       </div>
@@ -246,7 +263,7 @@ export default function App(): JSX.Element {
   return (
     <div className="relative flex h-full flex-col bg-canvas">
       <TitleBar />
-      <div className="relative z-10 flex min-h-0 flex-1 gap-0">
+      <div className="tv-app-shell relative z-10 flex min-h-0 flex-1 gap-0">
         <Sidebar />
         <div className="canvas-shell relative flex min-w-0 flex-1 flex-col overflow-hidden">
           <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
@@ -257,6 +274,7 @@ export default function App(): JSX.Element {
           <MiniPlayer />
         </div>
       </div>
+      <SpatialNavigation />
       <Toast />
       {stealthLayer}
     </div>

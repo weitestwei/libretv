@@ -9,7 +9,11 @@
   const noEvent = () => nothing
   const nativeFetch = window.fetch.bind(window)
   const mediaUrl = `${location.origin}/__renderer-smoke__/media-unavailable.m3u8`
-  const providerErrors = new URLSearchParams(location.search).get('fixture-error') === 'providers'
+  const previewParams = new URLSearchParams(location.search)
+  const providerErrors = previewParams.get('fixture-error') === 'providers'
+  if (previewParams.get('fixture-tv') === '1') {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: `${navigator.userAgent} LibreTVTV/1.0` })
+  }
 
   // Never read/clear existing browser storage or open the real music IndexedDB.
   // These replacements are scoped to this document and disappear on reload.

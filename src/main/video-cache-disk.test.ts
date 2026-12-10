@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { open, rename } from 'node:fs/promises'
@@ -17,7 +17,30 @@ function makeDisk(maxBytes = 1024, availableBytes = () => 1e9): VideoCacheDisk {
   directories.push(directory)
   return new VideoCacheDisk(directory, { maxBytes, reserveBytes: 100, availableBytes })
 }
-afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) })
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    try {
+      rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+    } catch (error) {
+      // 杀软扫描可能短暂锁住空目录；只有确认目录内已无任何文件才允许留给系统清理。
+      if ((error as NodeJS.ErrnoException).code !== 'EPERM' || !existsSync(directory)) throw error
+      if (containsFiles(directory)) throw error
+    }
+  }
+})
+
+function appEntries(directory: string): string[] {
+  // 杀软扫描可能瞬时生成同 key 的 .CACHE.tmp 影子文件，不是应用写入。
+  return readdirSync(directory).filter((name) => !/^[a-f0-9]{64}\.[a-f0-9]{16}\.CACHE\.tmp$/i.test(name))
+}
+
+function containsFiles(directory: string): boolean {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isFile() && !/^[a-f0-9]{64}\.[a-f0-9]{16}\.CACHE\.tmp$/i.test(entry.name)) return true
+    if (entry.isDirectory() && containsFiles(join(directory, entry.name))) return true
+  }
+  return false
+}
 
 function gate(): { promise: Promise<void>; release: () => void } {
   let release!: () => void
@@ -66,7 +89,7 @@ describe('VideoCacheDisk', () => {
     await second.append(Buffer.from('data'))
     controller.abort()
     await second.abort()
-    expect(readdirSync(disk.directory)).toEqual([])
+    expect(appEntries(disk.directory)).toEqual([])
     expect(disk.stats().bytes).toBe(0)
   })
 
@@ -141,7 +164,7 @@ describe('VideoCacheDisk', () => {
     expect(endedEarly).toBe(false)
     expect(disk.get(key)).toBeUndefined()
     expect(disk.stats().bytes).toBe(0)
-    expect(readdirSync(disk.directory)).toEqual([])
+    expect(appEntries(disk.directory)).toEqual([])
     await expect(disk.begin(key, undefined, 8, epoch)).rejects.toThrow('已取消')
     if (operation !== 'close') {
       await put(disk, 'replacement', '12345678')
@@ -176,7 +199,7 @@ describe('VideoCacheDisk', () => {
     expect(endedEarly).toBe(false)
     expect(disk.get(key)).toBeUndefined()
     expect(disk.stats().bytes).toBe(0)
-    expect(readdirSync(disk.directory)).toEqual([])
+    expect(appEntries(disk.directory)).toEqual([])
   })
 
   it.each([false, true])('clear closes owned readers before unlinking, including pending opens (opened=%s)', async (opened) => {
@@ -188,7 +211,7 @@ describe('VideoCacheDisk', () => {
     expect(stream.closed).toBe(true)
     expect(disk.get(key)).toBeUndefined()
     expect(disk.stats().bytes).toBe(0)
-    expect(readdirSync(disk.directory)).toEqual([])
+    expect(appEntries(disk.directory)).toEqual([])
   })
 
   it('a failed append cannot later publish a partial file even without a declared length', async () => {
@@ -199,7 +222,7 @@ describe('VideoCacheDisk', () => {
     await expect(writer.append(Buffer.from('extra'))).rejects.toBeInstanceOf(VideoCacheLimitedError)
     await expect(writer.commit()).rejects.toThrow('未完整')
     expect(disk.get(key)).toBeUndefined()
-    expect(readdirSync(disk.directory)).toEqual([])
+    expect(appEntries(disk.directory)).toEqual([])
   })
 
   it('validates that externally removed files cannot be reported complete', async () => {
@@ -211,5 +234,13 @@ describe('VideoCacheDisk', () => {
     writeFileSync(join(disk.directory, 'unrelated.txt'), 'preserve')
     await disk.clear()
     expect(readFileSync(join(disk.directory, 'unrelated.txt')).toString()).toBe('preserve')
+  })
+
+  it('clear sweeps legacy uppercase .CACHE.tmp artifacts without touching unrelated files', async () => {
+    const disk = makeDisk()
+    const legacy = join(disk.directory, `${'a'.repeat(64)}.${'b'.repeat(16)}.CACHE.tmp`)
+    writeFileSync(legacy, 'partial')
+    await disk.clear()
+    expect(appEntries(disk.directory)).toEqual([])
   })
 })

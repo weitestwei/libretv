@@ -5,6 +5,9 @@ import Icon from '../components/ui/Icon'
 import { useAppStore } from '../state/app'
 import { getVideoFit, nextVideoFit, setVideoFit, VIDEO_FITS, ACCENTS, getAccent, type VideoFit } from '../lib/prefs'
 import { isAndroid, normalizeResolvedPlay } from '../mobile/platform'
+import { getPlayerControls } from '../lib/playerBus'
+import { focusableElements, isEditableTarget } from '../lib/spatialNavigation'
+import { getTvNavigationEnabled } from '../lib/tvMode'
 
 // 与 PlayerPage 共用同一个播放器 chunk；安卓端不会渲染，因此不会下载
 const Player = lazy(() => import('../components/Player'))
@@ -90,6 +93,35 @@ export default function LivePlayerPage(): JSX.Element {
     }
   }, [info, nav])
 
+  // 电视/遥控器：直播页 Enter 播放暂停，↑/↓ 进入底部控制栏，Esc 返回频道列表。
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (isEditableTarget(event.target)) return
+      if (event.key === 'Escape' || event.key === 'Backspace') {
+        event.preventDefault()
+        nav('/live')
+        return
+      }
+      if (!getTvNavigationEnabled()) return
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      if (active && active !== document.body && !active.closest('[data-player-surface]')) return
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        getPlayerControls()?.togglePlayback?.()
+        return
+      }
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault()
+        getPlayerControls()?.showControls?.()
+        const bar = document.querySelector<HTMLElement>('[data-player-controls]')
+        if (bar) focusableElements(bar)[0]?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [nav])
+
   if (error) return <EmptyState text="无法播放直播" detail={error} onRetry={() => nav('/live')} />
   if (!info) return <EmptyState text="正在准备直播…" />
 
@@ -106,7 +138,7 @@ export default function LivePlayerPage(): JSX.Element {
 
   return (
     <div className="flex h-full flex-col bg-black">
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1" data-player-surface>
         {playUrl ? (
           <Suspense
             fallback={
@@ -131,7 +163,7 @@ export default function LivePlayerPage(): JSX.Element {
           </div>
         )}
       </div>
-      <div className="player-control-bar flex h-12 shrink-0 items-center gap-3 border-t border-white/[0.07] bg-ink-950/95 px-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl">
+      <div className="player-control-bar flex h-12 shrink-0 items-center gap-3 border-t border-white/[0.07] bg-ink-950/95 px-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl" data-player-controls>
         <button
           className="flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
           onClick={() => nav('/live')}

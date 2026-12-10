@@ -11,6 +11,7 @@ import Switch from '../components/ui/Switch'
 import Sheet from '../components/ui/Sheet'
 import Chips from '../components/ui/Chips'
 import { ACCENTS, getAccent, getPlaybackRate, setAccent, setPlaybackRate, type AccentName } from '../lib/prefs'
+import { getTvNavigationEnabled, setTvLayoutEnabled, setTvNavigationEnabled, useTvLayout } from '../lib/tvMode'
 import { isAndroid } from '../mobile/platform'
 import {
   DEFAULT_FLAC_ENDPOINT,
@@ -37,6 +38,8 @@ export default function SettingsPage(): JSX.Element {
   const [proxyBase, setProxyBase] = useState('')
   const [version, setVersion] = useState('0.1.0')
   const [accent, setAccentState] = useState<AccentName>(() => getAccent())
+  const [tvNavigation, setTvNavigationState] = useState(() => getTvNavigationEnabled())
+  const tvLayout = useTvLayout()
   const [rate, setRate] = useState(() => getPlaybackRate())
   const [cache, setCache] = useState<CacheStats | null>(null)
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null)
@@ -139,6 +142,35 @@ export default function SettingsPage(): JSX.Element {
                   </button>
                 )
               })}
+            </div>
+          </Section>
+
+          <Section title="大屏与遥控器" icon="tv" desc="方向键移动焦点，Enter 确认，Esc 返回">
+            <div className="divide-y divide-white/[0.05]">
+              <SettingRow
+                title="电视大屏布局"
+                desc="放大文字与海报，使用侧栏导航并预留屏幕安全边距；电视自动开启，手机默认关闭"
+                checked={tvLayout}
+                onChange={(value) => {
+                  setTvLayoutEnabled(value)
+                  setTvNavigationState(getTvNavigationEnabled())
+                  toast(value ? '已开启电视大屏布局' : '已恢复普通布局', 'success')
+                }}
+              />
+              <SettingRow
+                title="遥控器焦点导航"
+                desc="开启后方向键在按钮、海报和选集之间移动焦点；Android 与电视设备默认开启"
+                checked={tvNavigation}
+                onChange={(value) => {
+                  setTvNavigationState(value)
+                  setTvNavigationEnabled(value)
+                  toast(value ? '已开启遥控器焦点导航' : '已关闭遥控器焦点导航', 'success')
+                }}
+              />
+              <div className="py-3.5 text-[11.5px] leading-6 text-slate-500">
+                播放页：←/→ 快退/快进 10 秒，Enter 播放/暂停，↑/↓ 聚焦控制栏，Esc 返回详情。
+                遥控器音量键由电视系统控制。
+              </div>
             </div>
           </Section>
 
@@ -501,12 +533,12 @@ function Section({
   children
 }: {
   title: string
-  icon: 'sparkles' | 'play' | 'wifi' | 'database' | 'info' | 'headphones' | 'music'
+  icon: 'sparkles' | 'play' | 'wifi' | 'database' | 'info' | 'headphones' | 'music' | 'tv'
   desc?: string
   children: React.ReactNode
 }): JSX.Element {
   return (
-    <section className="rounded-2xl border border-white/[0.07] bg-gradient-to-br from-white/[0.04] to-white/[0.012] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] sm:p-5">
+    <section className="settings-section rounded-2xl border border-white/[0.07] bg-gradient-to-br from-white/[0.04] to-white/[0.012] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] sm:p-5">
       <div className="mb-3.5 flex items-center gap-2.5">
         <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-accent/20 to-accent/5 text-accent-soft ring-1 ring-accent/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
           <Icon name={icon} size={14} />
@@ -533,7 +565,7 @@ function SettingRow({
   onChange: (v: boolean) => void
 }): JSX.Element {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-4 py-3.5">
+    <label className="setting-row flex cursor-pointer items-center justify-between gap-4 py-3.5">
       <span>
         <span className="block text-[13.5px] font-medium text-slate-200">{title}</span>
         <span className="block text-[11.5px] leading-relaxed text-slate-500">{desc}</span>

@@ -58,7 +58,8 @@ export default function Sidebar(): JSX.Element {
   ]
   const library: NavItem[] = [
     { to: '/history', label: '继续观看', icon: 'clock', badge: continuable },
-    { to: '/favorites', label: '我的收藏', icon: 'star', badge: favorites.length }
+    { to: '/favorites', label: '我的收藏', icon: 'star', badge: favorites.length },
+    { to: '/downloads', label: '下载与缓存', icon: 'download' }
   ]
   const music: NavItem[] = [
     { to: '/music', label: '音乐', icon: 'music', end: true },
@@ -74,7 +75,7 @@ export default function Sidebar(): JSX.Element {
   ]
 
   return (
-    <nav className="stream-sidebar relative flex w-[72px] shrink-0 flex-col rounded-[22px] border border-border-subtle bg-surface/80 p-2 shadow-card backdrop-blur-xl lg:w-[232px] lg:p-3">
+    <nav aria-label="主导航" className="stream-sidebar relative flex w-[72px] shrink-0 flex-col rounded-[22px] border border-border-subtle bg-surface/80 p-2 shadow-card backdrop-blur-xl lg:w-[232px] lg:p-3">
       {/* 极窄窗兜底模式切换（宽屏已在 TitleBar 展示） */}
       <div className="mb-2 flex justify-center sm:hidden">
         <ModeSwitch compact />
@@ -143,7 +144,7 @@ function NavGroup({
 }): JSX.Element {
   return (
     <div className={className}>
-      <p className="hidden px-2.5 pb-1.5 pt-0.5 text-[11px] font-medium text-text-tertiary lg:block">
+      <p className="sidebar-group-label hidden px-2.5 pb-1.5 pt-0.5 text-[11px] font-medium text-text-tertiary lg:block">
         {label}
       </p>
       <div className="flex flex-col gap-1">
@@ -178,16 +179,16 @@ function NavGroup({
                 {badge !== undefined && badge > 0 && (
                   <span
                     className={cx(
-                      'absolute right-2 top-2 h-1.5 w-1.5 rounded-full lg:hidden',
+                      'sidebar-nav-dot absolute right-2 top-2 h-1.5 w-1.5 rounded-full lg:hidden',
                       isActive ? 'bg-accent-soft' : 'bg-slate-400'
                     )}
                   />
                 )}
-                <span className="hidden min-w-0 flex-1 truncate lg:block">{itemLabel}</span>
+                <span className="sidebar-nav-label hidden min-w-0 flex-1 truncate lg:block">{itemLabel}</span>
                 {badge !== undefined && badge > 0 && (
                   <span
                     className={cx(
-                      'hidden min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] tabular-nums lg:inline',
+                      'sidebar-nav-badge hidden min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] tabular-nums lg:inline',
                       isActive
                         ? 'bg-accent/25 font-medium text-accent-soft ring-1 ring-accent/30'
                         : 'bg-white/[0.05] text-slate-400 ring-1 ring-white/[0.06]'

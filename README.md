@@ -29,6 +29,7 @@ Windows 桌面客户端（Electron + React + TypeScript）+ **安卓手机版**�
 - **源管理**：点播源增删改/启停/排序/单源或全部测活（延迟 + 可用性）、Referer/UA 覆盖，支持导入 TVBox 配置 JSON、LibreTV-SourceList JSON、纯数组、内嵌 M3U 列表，自动按地址去重
 - **深色影院感 UI**：CSS 变量主题、4 套强调色（星蓝/青碧/暮紫/玫红）、全出血巨幕、毛玻璃面板、骨架屏、统一 Toast 队列；设置页提供外观/播放/性能/数据管理
 - **桌面外壳**：204px 分组侧栏（窄窗自动收为图标栏）+ 顶部命令搜索（Ctrl+K）+ 真实源状态卡；底部窗口状态栏显示聚合源与快捷键；设置页内置「隐私与应急」控制台
+- **大屏 / 遥控器**：电视 UA 自动启用大屏布局，设置中可独立开关电视布局与焦点导航；大屏使用完整侧栏标签、更大的文字/海报/选集按钮、屏幕安全边距和居中来源弹层，普通 Android 手机保留触屏布局。方向键在侧栏、海报网格、横向片单和弹层间移动，Enter 确认、Esc 返回；桌面播放页 ←/→ 快退快进 10 秒、Enter 播放暂停、↑/↓ 进入控制栏、Esc 关闭选集/返回，直播页同样支持返回与控制栏焦点；Android 原生播放器支持遥控焦点框、左右快进/快退、菜单键选集、返回键依次关闭面板/解锁/收起控件/退出，网页弹层同时响应手机实体返回键；Android TV 提供 Leanback 启动入口、TV banner 和无触摸屏声明，电视桌面可直接启动
 - **安卓移动端**：悬浮玻璃 Dock、全出血手机 Hero、详情页内联测速选源与底部续播栏、「我的」真实摘要与快捷入口、主题色圆点切换
 - **后台播放（像腾讯视频一样）**：安卓端视频与音乐共用一套前台服务 + MediaSession，切后台 / 锁屏继续出声，通知栏、锁屏、蓝牙耳机、线控提供播放 / 暂停 / 上一集下一集 / 拖动控制；配套音频焦点（来电自动暂停）、WakeLock / WifiLock 保活、Android 13+ 通知权限申请，桌面端音乐仍用系统 Media Session 媒体键
 - **持续缓存本集（0.6.3）**：桌面和 Android 对普通 HLS 点播使用独立磁盘队列，播放或暂停时继续下载后续分片，空间与带宽允许时推进至片尾；前台播放和拖动目标优先，已下载内容不因短暂重试而清空。设置可关闭或调整磁盘额度，播放器显示连续已缓存终点。
@@ -58,22 +59,22 @@ npm run build:win:github   # GitHub 手动分发包，UNSIGNED-MANUAL；固定�
 npm run build:win:release  # 正式签名包，须先通过受控环境提供外部签名凭据
 ```
 
-三条命令均不自动发布。测试包位于 `release/windows-test/`；GitHub 手动包位于 `release/windows-unsigned-manual/`；正式签名包位于 `release/windows-signed/`，每次使用独立目录并生成 NSIS 安装版、免安装版、摘要与校验报告。手动分发模式保留正确的 0.6.7 版本资源，但没有发布者签名；正式模式缺少外部凭据时会在打包前失败，签名或嵌入版本不符也会失败。
+三条命令均不自动发布。测试包位于 `release/windows-test/`；GitHub 手动包位于 `release/windows-unsigned-manual/`；正式签名包位于 `release/windows-signed/`，每次使用独立目录并生成 NSIS 安装版、免安装版、摘要与校验报告。手动分发模式保留正确的 0.6.8 版本资源，但没有发布者签名；正式模式缺少外部凭据时会在打包前失败，签名或嵌入版本不符也会失败。
 
 `node scripts/build-windows.mjs --release --check` 可只检查正式构建前置条件；`node scripts/verify-release.mjs --signed <安装包或APK路径>` 可检查已有产物。校验报告记录本机观察到的摘要、版本和证书信息，不证明证书属于获准发布方，也不证明构建可复现。
 
-0.6.7 下载与源码：
+0.6.8 下载与源码：
 
-- [Windows 手动安装版](https://github.com/weitestwei/libretv/releases/download/v0.6.7/LibreTV-Setup-0.6.7-windows-x64-UNSIGNED-MANUAL.exe) · [便携版](https://github.com/weitestwei/libretv/releases/download/v0.6.7/LibreTV-Portable-0.6.7-windows-x64-UNSIGNED-MANUAL.exe)
-- [Android 正式版 APK](https://github.com/weitestwei/libretv/releases/download/v0.6.7/LibreTV-0.6.7-android-universal.apk)（独立发布密钥签名）
+- [Windows 手动安装版](https://github.com/weitestwei/libretv/releases/download/v0.6.8/LibreTV-Setup-0.6.8-windows-x64-UNSIGNED-MANUAL.exe) · [便携版](https://github.com/weitestwei/libretv/releases/download/v0.6.8/LibreTV-Portable-0.6.8-windows-x64-UNSIGNED-MANUAL.exe)
+- [Android 正式版 APK](https://github.com/weitestwei/libretv/releases/download/v0.6.8/LibreTV-0.6.8-android-universal.apk)（独立发布密钥签名）
 - [下载页](https://weitestwei.github.io/libretv/) · [更新清单](https://weitestwei.github.io/libretv/latest.json) · [SHA-256](https://weitestwei.github.io/libretv/SHA256SUMS)
-- [版本源码](https://github.com/weitestwei/libretv/tree/v0.6.7) · [工程验证](QUALITY_CHECKS.md)
+- [版本源码](https://github.com/weitestwei/libretv/tree/v0.6.8) · [工程验证](QUALITY_CHECKS.md)
 
 Windows 两件为 `NotSigned / UNSIGNED-MANUAL`，需手动安装。Android 正式版使用独立发布密钥签名；已安装同包名 Debug 测试版的设备需先卸载测试版（数据会清空）再安装正式版，之后可在线升级。历史本地安装包保存在工作区 `release/`，不包含在公开源码中。
 
-### GitHub 发布与应用内更新（0.6.7）
+### GitHub 发布与应用内更新（0.6.8）
 
-GitHub 仓库为 [`weitestwei/libretv`](https://github.com/weitestwei/libretv)。发行构建固定读取 `https://weitestwei.github.io/libretv/latest.json`，安装包链接指向 GitHub Releases 的 `v0.6.7` 附件；Pages 使用 `main/docs` 托管静态下载页、版本清单和 SHA-256。下载入口见 [GitHub Releases](https://github.com/weitestwei/libretv/releases/tag/v0.6.7) 与 [下载页](https://weitestwei.github.io/libretv/)。Android 正式 APK 已随本版本提供并加入清单；更新检查会按包名、版本代码、Debug 类型和签名连续性校验安装包。
+GitHub 仓库为 [`weitestwei/libretv`](https://github.com/weitestwei/libretv)。发行构建固定读取 `https://weitestwei.github.io/libretv/latest.json`，安装包链接指向 GitHub Releases 的 `v0.6.8` 附件；Pages 使用 `main/docs` 托管静态下载页、版本清单和 SHA-256。下载入口见 [GitHub Releases](https://github.com/weitestwei/libretv/releases/tag/v0.6.8) 与 [下载页](https://weitestwei.github.io/libretv/)。Android 正式 APK 已随本版本提供并加入清单；更新检查会按包名、版本代码、Debug 类型和签名连续性校验安装包。
 
 设置 → 在线更新可检查版本、查看说明、下载、取消和重试。启动 12 秒后自动检查一次，发现新版后提示到设置下载。旧正式版没有此发行渠道，首次需手动安装新版。
 
@@ -85,17 +86,19 @@ GitHub 仓库为 [`weitestwei/libretv`](https://github.com/weitestwei/libretv)�
 
 ```text
 npm run build:win:github
-npm run release:prepare-update -- --windows-mode unsigned-manual --distribution github --report <Windows手动包目录/release-manifest.json> --windows-installer <UNSIGNED-MANUAL安装版.exe> --windows-portable <UNSIGNED-MANUAL便携版.exe> --base-url https://github.com/weitestwei/libretv/releases/download/v0.6.7/ --output <新的本地目录> --notes-file <更新说明.txt>
+npm run release:prepare-update -- --windows-mode unsigned-manual --distribution github --report <Windows手动包目录/release-manifest.json> --windows-installer <UNSIGNED-MANUAL安装版.exe> --windows-portable <UNSIGNED-MANUAL便携版.exe> --base-url https://github.com/weitestwei/libretv/releases/download/v0.6.8/ --output <新的本地目录> --notes-file <更新说明.txt>
 npm run release:prepare-github-source -- --output <新的源码目录> --site <上述发布目录>
 ```
 
 发布工具重新核验实际文件、摘要、版本和报告分类，生成平铺的 EXE、`latest.json`、`SHA256SUMS`、`index.html`。源码工具复制公开源码、LICENSE 和公开 Gradle 默认值，将静态文件放入 `docs/`，生成逐文件 `upload-manifest.json`；排除密钥、环境/本地配置、依赖、构建目录和二进制安装包，不读取本地 `gradle.properties`。两者均不执行 git、签名、上传或发布。部署时，Releases 上传平铺安装包附件，Pages 发布 `docs`，安装包可用后再更新清单。
 
-Android 正式 APK 准备好后，增加 `--android-apk <正式APK.apk> --report <Android正式报告.json> --android-signer-sha256 <批准的公开证书SHA256>`。必须是目标包名、0.6.7 / 19、非 Debug 类型与获准公开指纹；工具拒绝 Debug、旧 `UNSIGNED-TEST`、inspect 报告及版本不符。Windows 手动模式可以先生成仅含 Windows 的清单，不填占位 APK。
+Android 正式 APK 准备好后，增加 `--android-apk <正式APK.apk> --report <Android正式报告.json> --android-signer-sha256 <批准的公开证书SHA256>`。必须是目标包名、0.6.8 / 20、非 Debug 类型与获准公开指纹；工具拒绝 Debug、旧 `UNSIGNED-TEST`、inspect 报告及版本不符。Windows 手动模式可以先生成仅含 Windows 的清单，不填占位 APK。
 
 原通用双端签名路径保留：省略 `--windows-mode`，提供两端 signed 报告、两端安装包、`--windows-signer-sha256`、`--android-signer-sha256` 和实际 HTTPS `--base-url`。此路径生成 `artifacts/` 目录，缺少正式签名不会降级为手动分发。
 
-`npm run preview:offline -- --manual-update-preview` 启动仅本机可访问的合成更新预览；默认 `npm run preview:offline` 预览 Android 安装入口。均不下载或运行安装包，画面中的 0.6.7 是合成版本。真实站点、系统安装和旧版到新版的设备升级仍需另行验收。
+`npm run preview:offline -- --manual-update-preview` 启动仅本机可访问的合成更新预览；默认 `npm run preview:offline` 预览 Android 安装入口。均不下载或运行安装包，画面中的 0.6.8 是合成版本。真实站点、系统安装和旧版到新版的设备升级仍需另行验收。
+
+大屏布局可先运行 `npm run build:android:web`，再运行 `npm run preview:offline -- --tv-preview`：该本机预览模拟电视 UA，可检查自动侧栏、字号和屏幕安全边距，不代表真实 Android TV 设备验收。桌面离线预览 `node scripts/renderer-smoke-server.mjs` 的页面支持 `?fixture-tv=1` 模拟相同电视标记。
 
 ### 摸鱼模式（隐私与应急）
 

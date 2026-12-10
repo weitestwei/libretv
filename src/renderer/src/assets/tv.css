@@ -1,0 +1,429 @@
+/* 电视布局单独启用：遥控器导航也可用于手机，不改变手机的字号与导航。 */
+html[data-tv-layout='on'] {
+  font-size: clamp(18px, 1.25vw, 24px);
+  --page-gutter: clamp(16px, 2.4vw, 48px);
+  --tv-safe-x: clamp(20px, 2.5vw, 64px);
+  --tv-safe-y: clamp(16px, 2.5vh, 32px);
+  --tv-poster-width: clamp(148px, 12vw, 232px);
+}
+
+html[data-tv-layout='on'] .tv-app-shell {
+  gap: 12px;
+  padding: var(--tv-safe-y) var(--tv-safe-x);
+}
+
+html[data-tv-layout='on'] .tv-app-shell main {
+  scroll-padding-block: 24px;
+}
+
+html[data-tv-layout='on'] .stream-page,
+html[data-tv-layout='on'] .page-frame {
+  max-width: none;
+  padding: 12px var(--page-gutter) 36px;
+}
+
+html[data-tv-layout='on'] .stream-page-heading {
+  font-size: 1.65rem;
+  line-height: 1.3;
+}
+
+html[data-tv-layout='on'] .stream-kicker {
+  font-size: 0.85rem;
+}
+
+html[data-tv-layout='on'] .stream-shelf {
+  margin-bottom: 2rem;
+}
+
+html[data-tv-layout='on'] .stream-shelf-heading {
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+html[data-tv-layout='on'] .stream-shelf-title {
+  font-size: 1.25rem;
+}
+
+html[data-tv-layout='on'] .stream-shelf-heading p,
+html[data-tv-layout='on'] .stream-page header p:not(.stream-kicker) {
+  font-size: 0.85rem;
+}
+
+/* CSS 像素宽度可能低于 lg，电视仍显示完整导航标签。 */
+html[data-tv-layout='on'] .stream-sidebar {
+  width: clamp(184px, 16vw, 288px) !important;
+  padding: 8px !important;
+}
+
+html[data-tv-layout='on'] .sidebar-scroll {
+  padding: 8px;
+  scroll-padding-block: 12px;
+}
+
+html[data-tv-layout='on'] .sidebar-group-label,
+html[data-tv-layout='on'] .sidebar-nav-label {
+  display: block;
+}
+
+html[data-tv-layout='on'] .sidebar-group-label {
+  padding: 10px 12px;
+  font-size: 0.8rem;
+}
+
+html[data-tv-layout='on'] .stream-sidebar .stream-nav-link {
+  justify-content: flex-start !important;
+  min-height: 52px !important;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 1rem !important;
+}
+
+html[data-tv-layout='on'] .stream-nav-link > svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+}
+
+html[data-tv-layout='on'] .sidebar-nav-badge {
+  display: inline;
+  font-size: 0.7rem;
+}
+
+html[data-tv-layout='on'] :is(.sidebar-nav-dot, .sidebar-health, .sidebar-health-rail, .sidebar-foot) {
+  display: none !important;
+}
+
+/* 减少每排密度，海报和标题都能在远处辨认。 */
+html[data-tv-layout='on'] :is(.poster-grid, .mobile-grid) {
+  grid-template-columns: repeat(auto-fill, minmax(var(--tv-poster-width), 1fr)) !important;
+  gap: 28px 22px;
+}
+
+html[data-tv-layout='on'] .media-poster-title {
+  margin-top: 12px;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+html[data-tv-layout='on'] .media-poster-meta {
+  gap: 8px;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+html[data-tv-layout='on'] .media-poster-badge {
+  font-size: 0.75rem;
+}
+
+html[data-tv-layout='on'] .media-poster-card:focus .media-poster-play {
+  opacity: 1;
+}
+
+html[data-tv-layout='on'] .media-poster-card:focus .media-poster-title {
+  color: rgb(var(--accent-soft));
+}
+
+html[data-tv-layout='on'] .h-scroll {
+  gap: 22px;
+  padding: 8px 8px 12px;
+  margin-inline: -8px;
+  scroll-padding-inline: 8px;
+}
+
+html[data-tv-layout='on'] .fade-mask {
+  mask-image: none;
+}
+
+html[data-tv-layout='on'] .poster-rail-item {
+  width: var(--tv-poster-width);
+}
+
+html[data-tv-layout='on'] .continue-card {
+  width: clamp(320px, 29vw, 480px);
+  gap: 16px;
+  padding: 16px;
+}
+
+html[data-tv-layout='on'] .continue-card > span:first-child {
+  width: 90px;
+}
+
+html[data-tv-layout='on'] .continue-card > span:last-child > span {
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+html[data-tv-layout='on'] .continue-card > span:last-child > span:first-child {
+  font-size: 1rem;
+}
+
+html[data-tv-layout='on'] .stream-hero {
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 0.34fr);
+  min-height: 0;
+  gap: clamp(20px, 3vw, 56px);
+  padding: clamp(24px, 3vw, 56px);
+}
+
+html[data-tv-layout='on'] .stream-hero-copy h2 {
+  font-size: clamp(30px, 2.5vw, 56px);
+  line-height: 1.2;
+}
+
+html[data-tv-layout='on'] .stream-hero-copy p {
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+html[data-tv-layout='on'] .stream-hero-art {
+  width: min(100%, 250px);
+  transform: none;
+}
+
+html[data-tv-layout='on'] .stream-hero-copy > div span {
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+/* 只放大内容操作，保留窗口标题栏与原生视频画面尺寸。 */
+html[data-tv-layout='on'] :is(.stream-page, .stream-sheet-panel) .ui-button,
+html[data-tv-layout='on'] .stream-control {
+  min-height: 52px;
+  height: auto;
+  padding: 12px 20px;
+  font-size: 1rem;
+}
+
+html[data-tv-layout='on'] :is(.stream-page, .stream-sheet-panel) .ui-icon-button {
+  width: 52px;
+  height: 52px;
+}
+
+html[data-tv-layout='on'] :is(.stream-page, .stream-sheet-panel) :is(.ui-button, .ui-icon-button) > svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+html[data-tv-layout='on'] .stream-page header nav button {
+  min-height: 48px;
+  font-size: 0.95rem;
+}
+
+html[data-tv-layout='on'] .detail-overview {
+  grid-template-columns: minmax(150px, 22%) minmax(0, 1fr);
+  gap: clamp(24px, 3vw, 56px);
+}
+
+html[data-tv-layout='on'] .detail-info h1 {
+  font-size: clamp(30px, 2.5vw, 56px);
+}
+
+html[data-tv-layout='on'] .detail-info :is(p, div[class*='text-']) {
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+html[data-tv-layout='on'] .detail-meta > span,
+html[data-tv-layout='on'] .detail-info .ui-button span {
+  font-size: 0.9rem;
+}
+
+html[data-tv-layout='on'] .detail-info button:not(.ui-button) {
+  min-height: 44px;
+  padding-inline: 4px;
+  font-size: 0.9rem;
+}
+
+html[data-tv-layout='on'] .detail-lines {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+html[data-tv-layout='on'] .detail-lines button {
+  min-height: 72px;
+  padding: 12px;
+}
+
+html[data-tv-layout='on'] .detail-lines :is(span, p) {
+  font-size: 0.9rem;
+}
+
+html[data-tv-layout='on'] .detail-episode-toolbar > div:first-child {
+  min-height: 52px;
+  max-width: 360px;
+}
+
+html[data-tv-layout='on'] .detail-episode-toolbar :is(input, span) {
+  font-size: 0.9rem;
+}
+
+html[data-tv-layout='on'] .detail-episodes {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+  border: 0;
+  background: transparent;
+}
+
+html[data-tv-layout='on'] .detail-episodes button {
+  min-height: 72px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+}
+
+html[data-tv-layout='on'] .detail-episodes span {
+  max-width: 100%;
+  flex: none;
+  font-size: 0.95rem;
+}
+
+html[data-tv-layout='on'] .detail-episodes span + span {
+  font-size: 0.75rem;
+}
+
+/* 弹层通过 portal 挂在 body，需独立覆盖并为焦点框留白。 */
+html[data-tv-layout='on'] .stream-sheet {
+  align-items: center;
+  justify-content: center;
+  padding: var(--tv-safe-y) var(--tv-safe-x);
+}
+
+html[data-tv-layout='on'] .stream-sheet-panel {
+  width: 100%;
+  max-width: 960px;
+  max-height: 86vh;
+  height: auto;
+  border-radius: 12px !important;
+}
+
+html[data-tv-layout='on'] .stream-sheet-panel h3 {
+  font-size: 1.25rem;
+}
+
+html[data-tv-layout='on'] .stream-sheet-panel :is(p, span, input) {
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+html[data-tv-layout='on'] .stream-sheet-panel [data-sheet-body] {
+  padding-top: 8px;
+  padding-bottom: 24px;
+  scroll-padding-block: 12px;
+}
+
+html[data-tv-layout='on'] .stream-sheet-panel [data-sheet-body] button:not([role='switch']) {
+  min-height: 56px;
+}
+
+html[data-tv-layout='on'] .settings-section h2,
+html[data-tv-layout='on'] .setting-row > span > span:first-child {
+  font-size: 1rem;
+}
+
+html[data-tv-layout='on'] .settings-section p,
+html[data-tv-layout='on'] .setting-row > span > span:last-child {
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+html[data-tv-layout='on'] .setting-row {
+  min-height: 88px;
+}
+
+html[data-tv-layout='on'] .setting-row [role='switch'] {
+  width: 56px;
+  height: 32px;
+}
+
+html[data-tv-layout='on'] .setting-row [role='switch'] > span {
+  width: 24px;
+  height: 24px;
+  transform: translateX(4px);
+}
+
+html[data-tv-layout='on'] .setting-row [role='switch'][aria-checked='true'] > span {
+  transform: translateX(28px);
+}
+
+/* 直播页：根元素带 !p-0，必须用 !important 且更高特异性才压得过，恢复电视安全边距。 */
+html[data-tv-layout='on'] .stream-page.live-page {
+  padding: 12px var(--page-gutter) 36px !important;
+}
+
+html[data-tv-layout='on'] .live-channel-grid {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
+  gap: 16px;
+}
+
+html[data-tv-layout='on'] .live-channel-grid .stream-panel {
+  min-height: 96px;
+  padding: 16px;
+}
+
+html[data-tv-layout='on'] .live-group-btn {
+  min-height: 52px;
+  font-size: 0.95rem;
+}
+
+html[data-tv-layout='on'] .live-toolbar :is(input, button) {
+  min-height: 52px;
+  font-size: 0.95rem;
+}
+
+/* 发现页筛选条：按钮与分组标签放大，便于遥控器辨认。 */
+html[data-tv-layout='on'] .discover-filters button {
+  min-height: 52px;
+  padding-inline: 16px;
+  font-size: 0.95rem;
+}
+
+html[data-tv-layout='on'] .discover-filters :is(span, p) {
+  font-size: 0.95rem;
+}
+
+/* 音乐横向轨道方形封面卡：宽度与普通海报错开一级。 */
+html[data-tv-layout='on'] .music-rail-item {
+  width: clamp(180px, 14vw, 260px);
+}
+
+/* 底部弹层在电视下居中后需四角圆角（压过 global 的顶部圆角 !important）。 */
+html[data-tv-layout='on'] .stream-sheet-panel.stream-sheet-panel-bottom {
+  border-radius: 12px !important;
+}
+
+/* 迷你播放条：内边距与触达区放大，曲名/歌手可读。 */
+html[data-tv-layout='on'] .tv-mini-player {
+  padding: 16px 20px;
+}
+
+html[data-tv-layout='on'] .tv-mini-player :is(button, [role='button']) {
+  min-width: 52px;
+  min-height: 52px;
+}
+
+html[data-tv-layout='on'] .tv-mini-player p {
+  font-size: 0.95rem;
+}
+
+/* 手动在小窗口开启时仍能返回设置关闭。 */
+@media (max-width: 700px) {
+  html[data-tv-layout='on'] .stream-sidebar {
+    width: 72px !important;
+    padding-inline: 0 !important;
+  }
+  html[data-tv-layout='on'] :is(.sidebar-nav-label, .sidebar-group-label, .sidebar-nav-badge) {
+    display: none;
+  }
+  html[data-tv-layout='on'] .stream-sidebar .stream-nav-link {
+    justify-content: center !important;
+    padding-inline: 4px;
+  }
+  html[data-tv-layout='on'] :is(.stream-hero, .detail-overview) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-tv-layout='on'] :is(.stream-hero-art, .detail-overview > :first-child) {
+    display: none;
+  }
+}

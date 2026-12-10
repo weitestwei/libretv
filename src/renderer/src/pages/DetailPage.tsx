@@ -24,10 +24,12 @@ import { Skeleton } from '../components/ui/Skeleton'
 import { useAppStore } from '../state/app'
 import { cx, formatTime } from '../lib/utils'
 import { isAndroid } from '../mobile/platform'
+import { useTvLayout } from '../lib/tvMode'
 
 export default function DetailPage(): JSX.Element {
   const { sourceId = '', vodId = '' } = useParams()
   const nav = useNavigate()
+  const tvLayout = useTvLayout()
   const toast = useAppStore((s) => s.toastShow)
   const favorites = useAppStore((s) => s.favorites)
   const loadFavorites = useAppStore((s) => s.loadFavorites)
@@ -51,6 +53,8 @@ export default function DetailPage(): JSX.Element {
 
   const [related, setRelated] = useState<AggregatedItem[]>([])
   const [relatedLoading, setRelatedLoading] = useState(false)
+  const [cachingEpisode, setCachingEpisode] = useState(false)
+  const [cacheStatusText, setCacheStatusText] = useState('')
 
   useEffect(() => {
     void loadFavorites()
@@ -169,6 +173,48 @@ export default function DetailPage(): JSX.Element {
     nav(`/watch/${sourceId}/${vodId}?${playbackSearchParams(resume, rememberProgress)}`)
   }, [resume, vod, nav, sourceId, vodId, rememberProgress])
 
+  const cacheCurrentEpisode = useCallback(async (): Promise<void> => {
+    const episode = realEpisodes[0]
+    if (!episode || !source) {
+      toast('该剧集没有可用的播放地址', 'error')
+      return
+    }
+    if (isAndroid) {
+      toast('安卓端请在播放器内使用缓存', 'info')
+      return
+    }
+    setCachingEpisode(true)
+    setCacheStatusText('')
+    try {
+      const resolved = await window.libretv.vod.resolvePlay({
+        url: episode.url,
+        sourceId,
+        ...(source.headers?.referer ? { referer: source.headers.referer } : {}),
+        ...(source.headers?.userAgent ? { userAgent: source.headers.userAgent } : {})
+      })
+      const proxyUrl = typeof resolved === 'string' ? resolved : (resolved as { url?: string })?.url
+      if (!proxyUrl) throw new Error('播放地址解析失败')
+      const sessionId = await window.libretv.vod.cacheStart({ url: proxyUrl, position: 0 })
+      if (!sessionId) throw new Error('持续缓存未开启或当前源不可缓存')
+      const status = await window.libretv.vod.cacheUpdate({ sessionId, position: 0 })
+      const text = status?.state === 'complete'
+        ? '当前集已缓存完整'
+        : status?.state === 'limited'
+          ? '已达缓存额度上限'
+          : status?.state === 'error'
+            ? (status.error ?? '缓存失败，可稍后重试')
+            : '已加入后台缓存，进度见下载与缓存页'
+      setCacheStatusText(text)
+      toast(text, status?.state === 'error' ? 'error' : 'success')
+    } catch (err) {
+      const text = `加入缓存失败：${err instanceof Error ? err.message : String(err)}`
+      setCacheStatusText(text)
+      toast(text, 'error')
+    } finally {
+      setCachingEpisode(false)
+    }
+  }, [isAndroid, realEpisodes, source, sourceId, toast])
+
   const toggleFav = async (): Promise<void> => {
     if (!vod) return
     const added = await toggleFavorite({
@@ -244,8 +290,13 @@ export default function DetailPage(): JSX.Element {
   const resumePercent = resume && resume.duration > 0 ? Math.min(100, (resumePosition / resume.duration) * 100) : 0
 
   return (
-    <div className="stream-page">
-      <div className="mb-5 flex items-center gap-1.5">
+    <div className="stream-page relative">
+      {vod.vod_pic && (
+        <div className="detail-backdrop" aria-hidden="true">
+          <img src={String(vod.vod_pic)} alt="" referrerPolicy="no-referrer" />
+        </div>
+      )}
+      <div className="relative mb-5 flex items-center gap-1.5">
         <IconButton icon="arrow-left" label="返回" variant="plain" onClick={() => nav(-1)} />
         <div className="flex-1" />
         <Button
@@ -258,19 +309,19 @@ export default function DetailPage(): JSX.Element {
         </Button>
       </div>
 
-      <div>
-        <div className="grid grid-cols-[112px_minmax(0,1fr)] items-start gap-4 sm:grid-cols-[minmax(176px,220px)_minmax(0,1fr)] sm:gap-7">
+      <div className="relative">
+        <div className="detail-overview grid grid-cols-[112px_minmax(0,1fr)] items-start gap-4 sm:grid-cols-[minmax(176px,220px)_minmax(0,1fr)] sm:gap-7">
           <Poster
             src={vod.vod_pic ? String(vod.vod_pic) : undefined}
             alt={String(vod.vod_name ?? '')}
-            className="aspect-[2/3] w-full rounded-md ring-1 ring-white/10"
+            className="aspect-[2/3] w-full rounded-md shadow-[0_24px_55px_rgba(0,0,0,0.55)] ring-1 ring-white/15"
           />
-          <div className="min-w-0">
+          <div className="detail-info min-w-0">
             <p className="stream-kicker mb-1">影片详情</p>
             <h1 className="max-w-4xl text-[25px] font-bold leading-tight text-white sm:text-[36px]">
               {vod.vod_name}
             </h1>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+            <div className="detail-meta mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
               {vod.vod_year && <Tag>{vod.vod_year}</Tag>}
               {vod.type_name && <Tag color="accent">{vod.type_name}</Tag>}
               {vod.vod_area && <Tag>{vod.vod_area}</Tag>}
@@ -283,8 +334,40 @@ export default function DetailPage(): JSX.Element {
             </div>
 
             <div className="mt-3 space-y-0.5 text-[12.5px] leading-relaxed text-slate-400">
-              {vod.vod_director && <p className="truncate">导演：{String(vod.vod_director)}</p>}
-              {vod.vod_actor && <p className="line-clamp-2">主演：{String(vod.vod_actor)}</p>}
+              {vod.vod_director && (
+                <p>
+                  导演：
+                  {splitPeople(String(vod.vod_director)).map((name, index) => (
+                    <span key={`${name}-${index}`}>
+                      {index > 0 && <span className="text-slate-600"> / </span>}
+                      <button
+                        type="button"
+                        className="text-slate-200 underline decoration-slate-600 underline-offset-2 transition hover:text-accent-soft hover:decoration-accent"
+                        onClick={() => nav(`/search?q=${encodeURIComponent(name)}`)}
+                      >
+                        {name}
+                      </button>
+                    </span>
+                  ))}
+                </p>
+              )}
+              {vod.vod_actor && (
+                <p>
+                  主演：
+                  {splitPeople(String(vod.vod_actor)).slice(0, 8).map((name, index) => (
+                    <span key={`${name}-${index}`}>
+                      {index > 0 && <span className="text-slate-600"> / </span>}
+                      <button
+                        type="button"
+                        className="text-slate-200 underline decoration-slate-600 underline-offset-2 transition hover:text-accent-soft hover:decoration-accent"
+                        onClick={() => nav(`/search?q=${encodeURIComponent(name)}`)}
+                      >
+                        {name}
+                      </button>
+                    </span>
+                  ))}
+                </p>
+              )}
             </div>
 
             {content && (
@@ -316,6 +399,7 @@ export default function DetailPage(): JSX.Element {
                     icon={<Icon name="play" size={15} />}
                     onClick={playResume}
                     className="min-w-[156px]"
+                    data-tv-autofocus="true"
                   >
                     <span className="flex flex-col items-start leading-tight">
                       <span>继续观看</span>
@@ -340,6 +424,7 @@ export default function DetailPage(): JSX.Element {
                 <Button
                   size="lg"
                   icon={<Icon name="play" size={15} />}
+                  data-tv-autofocus="true"
                   onClick={() => {
                     if (realEpisodes[0]) play(0, lineIndex, 0)
                     else toast('该影片没有可用的播放地址', 'error')
@@ -356,7 +441,28 @@ export default function DetailPage(): JSX.Element {
               >
                 {isFav ? '已收藏' : '收藏'}
               </Button>
+              {!isAndroid && (
+                <Button
+                  size="md"
+                  variant="secondary"
+                  icon={<Icon name="download" size={15} />}
+                  loading={cachingEpisode}
+                  disabled={realEpisodes.length === 0}
+                  onClick={() => void cacheCurrentEpisode()}
+                >
+                  加入缓存
+                </Button>
+              )}
             </div>
+
+            {cacheStatusText && (
+              <p className="mt-3 text-xs text-slate-400" role="status">
+                {cacheStatusText}{' '}
+                <button type="button" className="text-accent-soft hover:text-white" onClick={() => nav('/downloads')}>
+                  查看下载与缓存
+                </button>
+              </p>
+            )}
 
             {recoveredResume?.ok && recoveredResume.notice && (
               <p className="mt-3 text-xs text-amber-300" role="status">{recoveredResume.notice}</p>
@@ -396,7 +502,7 @@ export default function DetailPage(): JSX.Element {
                 </Button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              <div className="detail-lines grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                 {lines.map((line, i) => {
                   const active = i === lineIndex
                   return (
@@ -440,7 +546,7 @@ export default function DetailPage(): JSX.Element {
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-y border-white/[0.08] py-2.5">
+            <div className="detail-episode-toolbar mt-4 flex flex-wrap items-center gap-2 border-y border-white/[0.08] py-2.5">
               <div className="flex h-9 min-w-[160px] flex-1 items-center gap-2 border border-white/[0.12] bg-[#141516] px-3 transition focus-within:border-accent/55 focus-within:ring-2 focus-within:ring-accent/15 sm:max-w-[260px]">
                 <Icon name="search" size={13} className="text-slate-500" />
                 <input
@@ -466,7 +572,7 @@ export default function DetailPage(): JSX.Element {
               </button>
             </div>
 
-            <div className="mt-3 grid grid-cols-3 gap-px border border-white/[0.1] bg-white/[0.1] sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
+            <div className="detail-episodes mt-3 grid grid-cols-3 gap-px border border-white/[0.1] bg-white/[0.1] sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
               {episodes.map(({ ep, realIndex }) => {
                 const isCurrent =
                   Boolean(resume) &&
@@ -518,7 +624,7 @@ export default function DetailPage(): JSX.Element {
             ) : (
               <div className="h-scroll fade-mask">
                 {related.map((item) => (
-                  <div key={item.key} className="w-[118px] shrink-0 sm:w-[132px]">
+                  <div key={item.key} className="poster-rail-item w-[118px] shrink-0 sm:w-[132px]">
                     <PosterCard
                       title={item.name}
                       pic={item.pic}
@@ -537,7 +643,7 @@ export default function DetailPage(): JSX.Element {
           </section>
         )}
 
-        {isAndroid && (
+        {isAndroid && !tvLayout && (
           <div
             className="sticky bottom-0 z-30 -mx-[var(--page-gutter)] mt-6 border-t border-white/[0.1] bg-[#0c0d0e] px-[var(--page-gutter)] pt-3"
             style={{ paddingBottom: 'calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 12px)' }}
@@ -547,6 +653,7 @@ export default function DetailPage(): JSX.Element {
                 size="lg"
                 className="flex-1"
                 icon={<Icon name="play" size={15} />}
+                data-tv-autofocus="true"
                 onClick={() => {
                   if (resume && resumeEp) playResume()
                   else if (realEpisodes[0]) play(0)
@@ -647,4 +754,12 @@ function inferCategory(typeName: string): 'movie' | 'tv' | 'variety' | 'anime' |
   if (/纪录|记录|纪实/.test(typeName)) return 'doc'
   if (/剧|电视|连续/.test(typeName)) return 'tv'
   return 'movie'
+}
+
+/** 苹果 CMS 里演职人员多为一整串，用 / 、 , 、，分隔；逐个拆出来做跳转搜索 */
+function splitPeople(value: string): string[] {
+  return value
+    .split(/[/,，、]/)
+    .map((name) => name.trim())
+    .filter(Boolean)
 }
