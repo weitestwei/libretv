@@ -39,6 +39,7 @@ import {
   loadPersisted,
   putAsset,
   removeAsset,
+  savePlaybackSession,
   schedulePersist
 } from '../music/storage'
 import { isAndroid } from '../mobile/platform'
@@ -606,6 +607,8 @@ export const useMusicStore = create<MusicState>((set, get) => ({
       error: '',
       buffering: true
     })
+    // 切歌直通：清节流窗口，新曲首拍立即上报（避免沿用上一首的 1Hz 窗口）
+    resetPositionThrottle()
     recordPlay(id)
     void loadAndPlay(track, 0)
   },
@@ -640,17 +643,27 @@ export const useMusicStore = create<MusicState>((set, get) => ({
   },
 
   pause: () => {
+    // 恢复位置尚未应用（startAt 待 loadedmetadata 落地）时，audio.currentTime 还是 0，
+    // 不能用它覆盖 store 里保存的位置——与 timeupdate 的 startAt 守卫同语义
+    const pendingRestore = (loadSession?.startAt ?? 0) > 0
     cancelLoadSession()
     audioEl?.pause()
+    // 暂停前把节流窗口内未进 store 的真实位置补齐，避免恢复点回退最多 1 秒
+    if (audioEl && !pendingRestore) set({ position: audioEl.currentTime })
+    resetPositionThrottle()
     set({ playing: false, buffering: false })
     setMediaPlaybackState(false)
     publishPlaybackPlaying(false)
+    // 暂停是关键状态：立即把最终位置同步给原生并落小键（主包 persist 仍整包兜底）
+    publishPlaybackPosition(false, get().position, get().duration, true)
+    writePlaybackSession()
     syncBackgroundMode(false)
     get().persist()
   },
 
   closePlayer: () => {
     stopAudio()
+    resetPositionThrottle()
     set({
       currentId: null,
       playing: false,
@@ -659,6 +672,8 @@ export const useMusicStore = create<MusicState>((set, get) => ({
       duration: 0,
       error: ''
     })
+    // 与主包 persist 同步清掉位置小键，避免关闭后小键带着旧进度/旧曲目复活
+    writePlaybackSession()
     get().persist()
   },
 
@@ -713,6 +728,9 @@ export const useMusicStore = create<MusicState>((set, get) => ({
     try {
       audioEl.currentTime = target
       set({ position: target })
+      // seek 是关键跳转：绕过节流立即同步原生并重置窗口（不写盘，5 秒小键/暂停/主包兜底）
+      resetPositionThrottle()
+      publishPlaybackPosition(get().playing, target, get().duration, true)
     } catch {
       /* 直播流或尚未加载时忽略 */
     }
@@ -884,16 +902,57 @@ function publishPlaybackPlaying(playing: boolean): void {
   }
 }
 
-/** 每秒进度（不重建通知） */
-function publishPlaybackPosition(playing: boolean): void {
-  if (!isAndroid || !nativePlaybackStarted) return
+/** timeupdate 节流窗口：store 与原生上报最多 1 次/秒（原生约 4Hz → 1Hz） */
+const TIMEUPDATE_THROTTLE_MS = 1000
+let lastStorePositionAt = 0
+let lastNativePositionAt = 0
+let lastNativePlaying: boolean | null = null
+
+/** 切歌/暂停恢复直通：重置所有节流时间戳，使下一拍立即上报 */
+function resetPositionThrottle(): void {
+  lastStorePositionAt = 0
+  lastNativePositionAt = 0
+  lastPositionPersist = 0
+}
+
+/** 位置小键写入：仅会话字段，不触发主包全量序列化（缺导出/配额异常时静默跳过，主包 persist 兜底） */
+function writePlaybackSession(): void {
   try {
     const state = useMusicStore.getState()
+    savePlaybackSession({
+      currentId: state.currentId,
+      queue: state.queue,
+      position: state.position,
+      updatedAt: Date.now()
+    })
+  } catch {
+    /* 无小键导出（旧构建/测试 mock）或写盘失败时忽略：主包 session 仍为有效兜底 */
+  }
+}
+
+/** 每秒进度（不重建通知）；playing 变化直通，不受 1Hz 节流限制 */
+function publishPlaybackPosition(
+  playing: boolean,
+  position?: number,
+  duration?: number,
+  force = false
+): void {
+  if (!isAndroid || !nativePlaybackStarted) return
+  const now = Date.now()
+  if (!force && playing === lastNativePlaying && now - lastNativePositionAt < TIMEUPDATE_THROTTLE_MS) {
+    return
+  }
+  lastNativePositionAt = now
+  lastNativePlaying = playing
+  try {
+    const state = useMusicStore.getState()
+    const resolvedPosition = Number.isFinite(position) ? (position as number) : state.position
+    const resolvedDuration = Number.isFinite(duration) ? (duration as number) : state.duration
     void window.libretv.music?.playbackState
       ?.({
         type: 'position',
-        position: Number.isFinite(state.position) ? state.position : 0,
-        duration: Number.isFinite(state.duration) ? state.duration : 0,
+        position: Number.isFinite(resolvedPosition) ? resolvedPosition : 0,
+        duration: Number.isFinite(resolvedDuration) ? resolvedDuration : 0,
         playing
       })
       .catch(() => undefined)
@@ -1049,11 +1108,19 @@ function bindAudioSession(audio: HTMLAudioElement, session: LoadSession): () => 
     if (session.startAt > 0) return
     const state = useMusicStore.getState()
     const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : state.duration
-    useMusicStore.setState({ position: audio.currentTime, duration })
-    publishPlaybackPosition(!audio.paused)
-    if (Date.now() - lastPositionPersist > 5000) {
-      lastPositionPersist = Date.now()
-      useMusicStore.getState().persist()
+    const now = Date.now()
+    // store 更新降频至 1Hz：进度条/歌词以 1Hz 跳动换取整树渲染收敛；
+    // duration 变化（元数据刚就绪）不节流，避免进度条先按旧时长算错。
+    const durationChanged = duration !== state.duration
+    if (durationChanged || now - lastStorePositionAt >= TIMEUPDATE_THROTTLE_MS) {
+      lastStorePositionAt = now
+      useMusicStore.setState({ position: audio.currentTime, duration })
+      publishPlaybackPosition(!audio.paused)
+    }
+    // 位置每 5 秒只写会话小键，不再全量序列化含歌词的曲库主包
+    if (now - lastPositionPersist > 5000) {
+      lastPositionPersist = now
+      writePlaybackSession()
     }
   })
 
@@ -1207,6 +1274,8 @@ async function loadAndPlay(track: MusicTrack, startAt: number, reuseLoaded = fal
     audio.volume = state.volume
     audio.muted = state.muted
     audio.playbackRate = state.rate
+    // 新曲/恢复播放的第一拍必须立即进 store 并上报原生，不吃上一首的节流窗口
+    resetPositionThrottle()
     const metadataReady = bindAudioSession(audio, session)
     if (!reuse) audio.load()
     else if (audio.readyState >= 1) metadataReady()

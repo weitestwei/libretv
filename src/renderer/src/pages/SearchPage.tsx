@@ -17,6 +17,9 @@ import { getTvNavigationEnabled } from '../lib/tvMode'
 
 const HOT_WORDS = ['哪吒之魔童闹海', '流浪地球2', '庆余年', '狂飙', '仙逆', '唐探1900', '碟中谍8', '封神第二部']
 
+/** 进度快照节流窗口：窗口内只保留窗口末尾的最新快照，避免每个源回包都全量 setItems。 */
+const SNAPSHOT_THROTTLE_MS = 150
+
 type SortMode = 'relevance' | 'year'
 
 export default function SearchPage(): JSX.Element {
@@ -44,19 +47,60 @@ export default function SearchPage(): JSX.Element {
   const lastSearched = useRef('')
   const activeRequest = useRef<SearchRequest | null>(null)
   const [totalSources, setTotalSources] = useState(0)
+  // 进度快照节流：待刷新快照与窗口定时器，窗口内只保留最新快照后在窗口末尾 apply 一次。
+  const pendingSnapshot = useRef<{ id: number; apply: (res: SearchPageResponse) => void; res: SearchPageResponse } | null>(null)
+  const snapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // item 级 onClick 缓存：按 key 复用闭包，使 PosterCard 的 memo 浅比较能命中。
+  // 闭包按 key 从 itemByKeyRef 取最新 item 再打开，不捕获渲染当次的旧对象快照。
+  const itemClickCache = useRef(new Map<string, () => void>())
+  const itemByKeyRef = useRef(new Map<string, AggregatedItem>())
+  const openItemRef = useRef<(item: AggregatedItem) => void>(() => undefined)
+
+  const cancelPendingSnapshot = useCallback((): void => {
+    if (snapshotTimer.current !== null) {
+      clearTimeout(snapshotTimer.current)
+      snapshotTimer.current = null
+    }
+    pendingSnapshot.current = null
+  }, [])
+
+  const flushPendingSnapshot = useCallback((): void => {
+    if (snapshotTimer.current !== null) {
+      clearTimeout(snapshotTimer.current)
+      snapshotTimer.current = null
+    }
+    const pending = pendingSnapshot.current
+    pendingSnapshot.current = null
+    if (pending && pending.id === seq.current) pending.apply(pending.res)
+  }, [])
+
+  /** 进度快照合并入口：窗口内只覆盖待刷新快照，窗口末尾统一 apply；已有待处理时不重复起定时器。 */
+  const scheduleSnapshot = useCallback(
+    (id: number, apply: (res: SearchPageResponse) => void, res: SearchPageResponse): void => {
+      pendingSnapshot.current = { id, apply, res }
+      if (snapshotTimer.current !== null) return
+      snapshotTimer.current = setTimeout(() => {
+        snapshotTimer.current = null
+        flushPendingSnapshot()
+      }, SNAPSHOT_THROTTLE_MS)
+    },
+    [flushPendingSnapshot]
+  )
 
   useEffect(() => () => {
     ++seq.current
     activeRequest.current?.cancel()
     activeRequest.current = null
     lastSearched.current = ''
-  }, [])
+    cancelPendingSnapshot()
+  }, [cancelPendingSnapshot])
 
   const doSearch = useCallback(
     async (q: string): Promise<void> => {
       const kw = q.trim()
       if (!kw) return
       const id = ++seq.current
+      cancelPendingSnapshot()
       activeRequest.current?.cancel()
       setLoading(true)
       setLoadingMore(false)
@@ -83,12 +127,14 @@ export default function SearchPage(): JSX.Element {
         const request = requestSearchPage(window.libretv.vod, kw, 1, (snapshot) => {
           if (id !== seq.current) return
           setTotalSources(snapshot.totalSources)
-          apply(snapshot.response)
+          scheduleSnapshot(id, apply, snapshot.response)
         })
         activeRequest.current = request
         const res = await request.promise
         if (id !== seq.current) return
         activeRequest.current = null
+        // 终局结果立即刷新：清掉待刷新快照，不等节流窗口。
+        cancelPendingSnapshot()
         apply(res)
         setTotalSources(res.stats.length)
         if (res.items.length === 0) {
@@ -107,7 +153,7 @@ export default function SearchPage(): JSX.Element {
         }
       }
     },
-    [toast]
+    [toast, cancelPendingSnapshot, flushPendingSnapshot, scheduleSnapshot]
   )
 
   useEffect(() => {
@@ -117,6 +163,7 @@ export default function SearchPage(): JSX.Element {
   useEffect(() => {
     if (!keyword.trim()) {
       ++seq.current
+      cancelPendingSnapshot()
       activeRequest.current?.cancel()
       activeRequest.current = null
       lastSearched.current = ''
@@ -145,6 +192,7 @@ export default function SearchPage(): JSX.Element {
 
   const loadMore = async (): Promise<void> => {
     if (loading || loadingMore || activeRequest.current || !hasMore || !keyword) return
+    cancelPendingSnapshot()
     const id = seq.current
     const nextPage = page + 1
     const baseItems = items
@@ -160,11 +208,12 @@ export default function SearchPage(): JSX.Element {
     setLoadingMore(true)
     try {
       const request = requestSearchPage(window.libretv.vod, keyword.trim(), nextPage, (snapshot) => {
-        if (id === seq.current) apply(snapshot.response)
+        if (id === seq.current) scheduleSnapshot(id, apply, snapshot.response)
       })
       activeRequest.current = request
       const res = await request.promise
       if (id !== seq.current) return
+      cancelPendingSnapshot()
       apply(res)
       setPage(nextPage)
     } catch (err) {
@@ -207,6 +256,33 @@ export default function SearchPage(): JSX.Element {
       if (s) nav(`/detail/${s.sourceId}/${s.vod.vod_id}`)
     }
   }
+  openItemRef.current = openItem
+
+  // 按 item.key 缓存的点击回调：引用跨渲染稳定，PosterCard memo 浅比较得以命中。
+  // 闭包只捕获 key，点击时从 itemByKeyRef 取最新 item 后再打开 — 与改造前每次渲染捕获当次 item 语义等价，
+  // 且新快照补入源后不会打开到旧对象快照。
+  const clickForItem = (item: AggregatedItem): (() => void) => {
+    const cache = itemClickCache.current
+    let fn = cache.get(item.key)
+    if (!fn) {
+      const key = item.key
+      fn = () => {
+        const current = itemByKeyRef.current.get(key)
+        if (current) openItemRef.current(current)
+      }
+      cache.set(key, fn)
+    }
+    return fn
+  }
+
+  // 同步最新 item 索引并清理已离开结果集的回调缓存，避免跨关键词累积。
+  useEffect(() => {
+    const byKey = new Map(items.map((it) => [it.key, it]))
+    itemByKeyRef.current = byKey
+    for (const key of itemClickCache.current.keys()) {
+      if (!byKey.has(key)) itemClickCache.current.delete(key)
+    }
+  }, [items])
 
   const okSources = stats.filter((s) => s.ok).length
 
@@ -214,11 +290,11 @@ export default function SearchPage(): JSX.Element {
     <div className="stream-page">
       <header className="mb-4">
         <p className="stream-kicker mb-1">SEARCH</p>
-        <h1 className="stream-page-heading">全源搜索</h1>
+        <h1 className="stream-page-heading text-[23px] sm:!text-headline">全源搜索</h1>
       </header>
       <div className="sticky top-0 z-20 -mx-[var(--page-gutter)] border-b border-white/[0.08] bg-[#0c0d0e] px-[var(--page-gutter)] pb-3 pt-1">
         <div className="flex items-center gap-2">
-          <div className="flex h-11 min-w-0 flex-1 items-center gap-2.5 border border-white/[0.12] bg-[#141516] px-3.5 transition focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/20 sm:px-4">
+          <div className="flex h-11 min-w-0 flex-1 items-center gap-2.5 border border-white/[0.12] bg-[#141516] px-3.5 shadow-elevation-1 transition-all duration-control ease-cinema focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/20 focus-within:shadow-elevation-2 sm:px-4">
             <Icon name="search" size={16} className="text-accent-soft" />
             <input
               ref={inputRef}
@@ -245,7 +321,7 @@ export default function SearchPage(): JSX.Element {
           {history.length > 0 && (
             <section className="stream-shelf">
               <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+                <h2 className="flex items-center gap-2 text-title font-semibold text-white">
                   <Icon name="clock" size={14} className="text-accent-soft" />
                   搜索历史
                 </h2>
@@ -285,7 +361,7 @@ export default function SearchPage(): JSX.Element {
           )}
 
           <section className="stream-shelf">
-            <h2 className="mb-3 flex items-center gap-2 border-b border-white/[0.08] pb-2 text-sm font-semibold text-white">
+            <h2 className="mb-3 flex items-center gap-2 border-b border-white/[0.08] pb-2 text-title font-semibold text-white">
               <Icon name="flame" size={14} className="text-accent-soft" />
               大家都在搜
             </h2>
@@ -412,7 +488,7 @@ export default function SearchPage(): JSX.Element {
                 meta={[item.year, item.typeName].filter(Boolean).join(' · ')}
                 remarks={item.remarks}
                 badge={item.sources.length > 1 ? `${item.sources.length} 源` : undefined}
-                onClick={() => openItem(item)}
+                onClick={clickForItem(item)}
               />
             ))}
           </div>
@@ -481,22 +557,39 @@ export function mergeSearchPage(
 }
 
 export function mergeItems(prev: AggregatedItem[], next: AggregatedItem[]): AggregatedItem[] {
-  const map = new Map(prev.map((it) => [it.key, { ...it, sources: [...it.sources] }]))
+  // 引用稳定：内容未变的项直接复用 prev 对象（下游 PosterCard/list memo 浅比较）；仅当真正补入新源
+  // 或补齐 pic/remarks 时才新建对象。已合并集合用 key Map 查找（同时缓存各 key 的 sourceId Set 避免 O(n²)）。
+  const merged = new Map<string, AggregatedItem>()
+  const sourceIdsByKey = new Map<string, Set<string>>()
+  for (const it of prev) {
+    merged.set(it.key, it)
+    sourceIdsByKey.set(it.key, new Set(it.sources.map((s) => s.sourceId)))
+  }
   for (const item of next) {
-    const existing = map.get(item.key)
+    const existing = merged.get(item.key)
     if (!existing) {
-      map.set(item.key, { ...item, sources: [...item.sources] })
+      merged.set(item.key, item)
+      sourceIdsByKey.set(item.key, new Set(item.sources.map((s) => s.sourceId)))
       continue
     }
-    for (const source of item.sources) {
-      if (!existing.sources.some((s) => s.sourceId === source.sourceId)) {
-        existing.sources.push(source)
-      }
+    const seen = sourceIdsByKey.get(item.key)!
+    const addedSources = item.sources.filter((s) => !seen.has(s.sourceId))
+    if (addedSources.length === 0 && (existing.pic || !item.pic) && (existing.remarks || !item.remarks)) {
+      // 无任何变化：保持 prev 引用。
+      continue
     }
-    if (!existing.pic) existing.pic = item.pic
-    if (!existing.remarks) existing.remarks = item.remarks
+    for (const s of addedSources) seen.add(s.sourceId)
+    merged.set(item.key, {
+      ...existing,
+      sources: addedSources.length > 0 ? [...existing.sources, ...addedSources] : existing.sources,
+      pic: existing.pic || item.pic,
+      remarks: existing.remarks || item.remarks
+    })
   }
-  return [...map.values()]
+  const out = [...merged.values()]
+  // 内容完全无变化时返回原数组引用，避免上层 setItems 触发无谓渲染（翻页尾部重复快照等场景常见）。
+  if (out.length === prev.length && out.every((it, i) => it === prev[i])) return prev
+  return out
 }
 
 export function mergeStats(prev: SourceStat[], next: SourceStat[]): SourceStat[] {

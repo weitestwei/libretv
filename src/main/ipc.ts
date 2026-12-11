@@ -572,11 +572,12 @@ export function registerIpc(isTrustedSender: (event: IpcMainInvokeEvent) => bool
     return sessionId
   })
 
-  handle(IPC.playbackCacheUpdate, (e, payload: { sessionId: string; position: number }) => {
+  handle(IPC.playbackCacheUpdate, (e, payload: { sessionId: string; position: number; paused?: boolean }) => {
     if (!isRecord(payload) || typeof payload.sessionId !== 'string' || payload.sessionId.length > 128 ||
         !Number.isFinite(payload.position) || payload.position < 0 || payload.position > 24 * 3600 ||
+        (payload.paused !== undefined && typeof payload.paused !== 'boolean') ||
         playbackOwners.get(e.sender.id)?.sessionId !== payload.sessionId) return null
-    return updatePlaybackCache(payload.sessionId, payload.position)
+    return updatePlaybackCache(payload.sessionId, payload.position, payload.paused)
   })
 
   handle(IPC.playbackCacheStop, (e, payload: { sessionId: string }) => {
@@ -712,34 +713,41 @@ export function registerIpc(isTrustedSender: (event: IpcMainInvokeEvent) => bool
     const { settings } = db()
     const sources = db().liveSources.filter((s) => s.enabled)
     const playlistTimeoutMs = Math.max(settings.requestTimeoutMs, 20000)
-    const out: Array<{ sourceId: string; sourceName: string; channels: LiveChannel[]; error?: string }> = []
+    type LiveChannelsEntry = { sourceId: string; sourceName: string; channels: LiveChannel[]; error?: string }
+    // 按源顺序预填定长数组，worker 只按 index 回填，保证与源顺序一致（不依赖完成顺序）
+    const out: Array<LiveChannelsEntry | undefined> = new Array(sources.length)
+    // 并发上限沿用 settings.searchConcurrency（与搜索/目录拉源同口径，钳制 1..20）；
+    // 字段缺失/非法时回退固定 6。单源超时不变，总时限降至约最慢单源。
+    const rawLimit = Number.isSafeInteger(settings.searchConcurrency) ? settings.searchConcurrency : 6
+    const limit = Math.max(1, Math.min(rawLimit, 20, Math.max(sources.length, 1)))
+    let cursor = 0
 
-    for (const source of sources) {
+    async function loadOne(index: number, source: (typeof sources)[number]): Promise<void> {
       const cached = db().liveCache[source.id]
       // 随安装包分发的内置频道：不走网络
       if (source.url === BUILTIN_LIVE_URL) {
-        out.push({
+        out[index] = {
           sourceId: source.id,
           sourceName: source.name,
-          channels: BUILTIN_LIVE_CHANNELS.map((channel, index) => ({
+          channels: BUILTIN_LIVE_CHANNELS.map((channel, channelIndex) => ({
             ...channel,
-            id: `${source.id}-${index}`
+            id: `${source.id}-${channelIndex}`
           }))
-        })
-        continue
+        }
+        return
       }
       // 内嵌频道列表（手动添加/导入的 M3U）无需远程拉取
       if (!source.url) {
         const channels = db().inlineChannels[source.id] ?? []
         if (channels.length > 0) {
-          out.push({ sourceId: source.id, sourceName: source.name, channels })
+          out[index] = { sourceId: source.id, sourceName: source.name, channels }
         }
-        continue
+        return
       }
       const fresh = cached && Date.now() - cached.updatedAt < 6 * 60 * 60 * 1000 && !forceRefresh
       if (fresh) {
-        out.push({ sourceId: source.id, sourceName: source.name, channels: cached.channels })
-        continue
+        out[index] = { sourceId: source.id, sourceName: source.name, channels: cached.channels }
+        return
       }
       try {
         const requestEpoch = currentAuthorizationEpoch('live', source.id)
@@ -763,13 +771,13 @@ export function registerIpc(isTrustedSender: (event: IpcMainInvokeEvent) => bool
           idleTimeoutMs: playlistTimeoutMs
         })
         if (requestEpoch !== currentAuthorizationEpoch('live', source.id)) {
-          out.push({ sourceId: source.id, sourceName: source.name, channels: [], error: '直播源已修改，请刷新重试' })
-          continue
+          out[index] = { sourceId: source.id, sourceName: source.name, channels: [], error: '直播源已修改，请刷新重试' }
+          return
         }
         const current = db().liveSources.find((item) => item.id === source.id && item.enabled)
         if (!current || current.url !== requestUrl || JSON.stringify(current.headers) !== JSON.stringify(source.headers) || sourceLocalNetworkOrigin(current) !== localNetworkOrigin) {
-          out.push({ sourceId: source.id, sourceName: source.name, channels: [], error: '直播源已修改，请刷新重试' })
-          continue
+          out[index] = { sourceId: source.id, sourceName: source.name, channels: [], error: '直播源已修改，请刷新重试' }
+          return
         }
         const channels = parseM3U(text).map((c, i) => ({
           id: `${source.id}-${i}`,
@@ -788,17 +796,26 @@ export function registerIpc(isTrustedSender: (event: IpcMainInvokeEvent) => bool
           localNetworkOrigin: responseLocalNetworkOrigin(res)
         }
         persist()
-        out.push({ sourceId: source.id, sourceName: source.name, channels })
+        out[index] = { sourceId: source.id, sourceName: source.name, channels }
       } catch (err) {
-        out.push({
+        out[index] = {
           sourceId: source.id,
           sourceName: source.name,
           channels: cached?.channels ?? [],
           error: err instanceof Error ? err.message : String(err)
-        })
+        }
       }
     }
-    return out
+
+    async function worker(): Promise<void> {
+      while (cursor < sources.length) {
+        const index = cursor++
+        await loadOne(index, sources[index])
+      }
+    }
+
+    await Promise.all(Array.from({ length: limit }, worker))
+    return out.filter((entry): entry is LiveChannelsEntry => entry !== undefined)
   })
 
   handle(IPC.liveFavoritesList, () => db().liveFavorites)

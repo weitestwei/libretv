@@ -487,6 +487,12 @@ interface ContinuousJob {
   auxiliary?: PrefetchAuxiliaryKind
 }
 
+/**
+ * 预取窗口（秒）：只补到距当前播放位置 600 秒（10 分钟内容时长）内的分片，超出不补；seek 后窗口跟随新位置。
+ * 来源：双端统一的刹车/窗口语义（任务约定值）；Android ContinuousSegmentPrefetcher.kt 有同名常量，保持一致。
+ */
+export const PREFETCH_WINDOW_SECONDS = 600
+
 /** 正式磁盘模式。候选从当前位置延伸到 ENDLIST，完成一片即自行补位，不依赖播放器 hint。 */
 export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
   private playlists = new Map<string, ContinuousPlaylist>()
@@ -498,11 +504,21 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
   private limitedBytes = 1
   private priorityIndex: number | undefined
   private failed = false
+  private paused = false
   private cleared = false
   private retired = false
   private clearing: Promise<void> | undefined
   private resumeAfter = 0
   private wakeTimer: ReturnType<typeof setTimeout> | undefined
+  /**
+   * 增量状态计数（替代 status() 每 2 秒对整片逐个 disk.get/statSync）：
+   * trackReady 是已完成分片下标集合（URL/依赖全部齐全才入集）；trackSegments = 集大小；
+   * trackBytes 是集内各文件（按 key 去重）字节数之和。写入完成时入集、淘汰/清理/register 时重建。
+   * 外部删除文件不会被即时感知（旧实现每次 statSync 能发现），但计数仅供 UI 状态展示，
+   * 实际播放仍走 disk.get/open 校验，不影响缓存正确性。
+   */
+  private trackReady = new Set<number>()
+  private trackBytes = 0
   private readonly backgroundFetch: PrefetchFetcher
   readonly disk: VideoCacheDisk
 
@@ -556,6 +572,7 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
     this.limited = false
     this.failed = false
     this.cleared = false
+    this.rebuildTracking()
     this.protectUpcoming()
     this.fill()
     return true
@@ -563,21 +580,35 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
 
   activeMediaUrl(): string | undefined { return this.playback?.playlist.mediaUrl }
 
-  update(id: string, position: number): VideoCacheStatus {
+  /**
+   * 刹车开关：暂停时 fill() 不再补位新分片（已在途的单片允许下载完，不 cancel），恢复播放自动续补。
+   * update() 的可选 paused 只是顺带同步该开关；不传则保持当前值，不改变既有 update(id, position) 调用形状。
+   */
+  setPaused(paused: boolean): void {
+    this.paused = paused
+    if (!paused) this.fill()
+  }
+
+  update(id: string, position: number, paused?: boolean): VideoCacheStatus {
     const playback = this.playback
     if (!playback || playback.id !== id || !Number.isFinite(position) || position < 0) return idleVideoCacheStatus()
+    if (paused !== undefined) this.paused = paused
     const index = this.indexAt(playback.playlist, position)
-    if (Math.abs(index - playback.index) > 1) this.cancelMedia(index)
+    const seek = Math.abs(index - playback.index) > 1
+    if (seek) this.cancelMedia(index)
     this.priorityIndex = undefined
     playback.position = position
     playback.index = index
     this.cleared = false
     this.protectUpcoming()
     if (this.limited && this.disk.canWrite(this.limitedBytes)) this.limited = false
-    if (this.failed) {
+    // 失败终态只允许由 seek（位置大跳）清零重试；播放位置正常推进不再自动清，避免无限重试循环。
+    if (this.failed && seek) {
       this.failed = false
       this.failures.clear()
     }
+    // 淘汰可能在两次 update 之间发生（makeRoom 回收已播文件）：重建一次计数再对外报告。
+    this.rebuildTracking()
     this.fill()
     return this.status(id)
   }
@@ -588,32 +619,19 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
     // 清空后不伪造“下载中”：等播放器下一次 update 再恢复缓存。
     if (this.cleared) return idleVideoCacheStatus()
     const { segments } = playback.playlist
+    // 增量计数：直接读内存集合推导连续终点，不再逐片 disk.get/statSync。
+    // duration 仍需遍历 segments（纯内存加法，无 IO）；cachedSegments/cacheBytes 读增量值。
     let duration = 0
     let cachedUntil = 0
-    let contiguous = true
-    let cachedSegments = 0
-    let cacheBytes = 0
-    const files = new Set<string>()
     for (let index = 0; index < segments.length; index++) {
-      const segment = segments[index]
-      duration += segment.duration
-      const urls = [segment.url, ...segment.dependencies.map((dependency) => dependency.url)]
-      const ready = urls.every((url) => Boolean(this.disk.get(this.cacheKey(url))))
-      if (ready) cachedSegments += 1
-      for (const url of urls) {
-        const key = this.cacheKey(url)
-        const file = this.disk.get(key)
-        if (file && !files.has(key)) { files.add(key); cacheBytes += file.size }
-      }
-      if (index >= playback.index) {
-        contiguous = contiguous && ready
-        if (contiguous) cachedUntil = duration
-      }
+      duration += segments[index].duration
+      if (index >= playback.index && this.trackReady.has(index)) cachedUntil = duration
+      else if (index >= playback.index) break
     }
     const complete = cachedUntil === duration
     return {
       state: complete ? 'complete' : this.limited ? 'limited' : this.failed ? 'error' : 'downloading',
-      cachedUntil, duration, cachedSegments, totalSegments: segments.length, cacheBytes,
+      cachedUntil, duration, cachedSegments: this.trackReady.size, totalSegments: segments.length, cacheBytes: this.trackBytes,
       ...(this.failed && !complete ? { error: '缓存下载失败，可稍后重试' } : {})
     }
   }
@@ -623,6 +641,8 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
     this.playback = undefined
     this.priorityIndex = undefined
     this.cleared = false
+    this.trackReady.clear()
+    this.trackBytes = 0
     this.cancelAll()
     this.external.clear()
     this.failures.clear()
@@ -638,6 +658,8 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
     const operation = (async () => {
       await Promise.allSettled([...this.jobs.values()].map((job) => job.promise))
       await this.disk.clear()
+      this.trackReady.clear()
+      this.trackBytes = 0
       this.limited = false
       this.failed = false
       this.cleared = true
@@ -653,6 +675,8 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
   override clear(): void {
     this.stop(this.playback?.id ?? '')
     this.playlists.clear()
+    this.trackReady.clear()
+    this.trackBytes = 0
     this.cancelAll()
   }
 
@@ -684,6 +708,9 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
     if (storage && (storage.epoch !== this.disk.writeEpoch || storage.key !== this.storageFor(url)?.key)) return
     this.external.delete(url)
     if (error instanceof VideoCacheLimitedError) { this.limited = true; this.limitedBytes = error.requiredBytes }
+    // 前台捕获提交成功是增量计数的一次完成事件（与 fill 任务完成对称）。
+    if (!error) this.trackComplete(url)
+    else this.trackRebuildIfAllGone(url)
     if (this.playback) this.fill()
   }
 
@@ -744,6 +771,65 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
 
   private cacheKey(url: string): string { return this.disk.key(this.playback!.namespace, url) }
 
+  /**
+   * 全量重建增量计数（唯一允许全片 disk.get 的路径，调用点低频）：
+   * start 注册新会话、update 对外报告前、单文件被回收后。
+   */
+  private rebuildTracking(): void {
+    const playback = this.playback
+    this.trackReady.clear()
+    this.trackBytes = 0
+    if (!playback) return
+    const seen = new Set<string>()
+    for (let index = 0; index < playback.playlist.segments.length; index++) {
+      const segment = playback.playlist.segments[index]
+      const urls = [segment.url, ...segment.dependencies.map((dependency) => dependency.url)]
+      let ready = true
+      for (const url of urls) {
+        const key = this.cacheKey(url)
+        const file = this.disk.get(key)
+        if (!file) { ready = false; continue }
+        if (!seen.has(key)) { seen.add(key); this.trackBytes += file.size }
+      }
+      if (ready) this.trackReady.add(index)
+    }
+  }
+
+  /** 单文件刚提交完成：该分片本体齐全时才尝试入集（依赖未齐则等依赖完成时再试）。 */
+  private trackComplete(url: string): void {
+    const playback = this.playback
+    if (!playback) return
+    const { segments } = playback.playlist
+    for (let index = 0; index < segments.length; index++) {
+      const segment = segments[index]
+      const urls = [segment.url, ...segment.dependencies.map((dependency) => dependency.url)]
+      if (!urls.includes(url) || this.trackReady.has(index)) continue
+      let ready = true
+      let bytes = 0
+      const seen = new Set<string>()
+      for (const item of urls) {
+        const key = this.cacheKey(item)
+        const file = this.disk.get(key)
+        if (!file) { ready = false; break }
+        if (!seen.has(key)) { seen.add(key); bytes += file.size }
+      }
+      if (ready) { this.trackReady.add(index); this.trackBytes += bytes }
+    }
+  }
+
+  /** 单文件被淘汰/失效后：仅当它属于某已入集分片且确已消失时全量重建（低频路径）。 */
+  private trackRebuildIfAllGone(url: string): void {
+    const playback = this.playback
+    if (!playback) return
+    if (this.disk.get(this.cacheKey(url))) return
+    const { segments } = playback.playlist
+    for (let index = 0; index < segments.length; index++) {
+      const segment = segments[index]
+      const urls = [segment.url, ...segment.dependencies.map((dependency) => dependency.url)]
+      if (urls.includes(url) && this.trackReady.has(index)) { this.rebuildTracking(); return }
+    }
+  }
+
   private indexAt(playlist: ContinuousPlaylist, position: number): number {
     let elapsed = 0
     for (let index = 0; index < playlist.segments.length; index++) {
@@ -790,7 +876,7 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
 
   private fill(): void {
     const playback = this.playback
-    if (!playback || this.retired || this.clearing || this.limited || this.failed) return
+    if (!playback || this.retired || this.clearing || this.limited || this.failed || this.paused) return
     clearTimeout(this.wakeTimer)
     this.wakeTimer = undefined
     // Abort 的 rejection 可早于 socket close；等所有取消任务结束并让传输完成收尾。
@@ -803,7 +889,14 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
     let nextRetry = Infinity
     const candidates = new Map<string, PrefetchAuxiliaryKind | undefined>()
     const from = this.priorityIndex ?? playback.index
+    // 窗口限制：只补距当前播放位置 PREFETCH_WINDOW_SECONDS 内的分片（按 durations 累计），
+    // priorityIndex（seek 预热目标）是窗口跟随的锚点，越窗部分不补。
+    const anchor = this.priorityIndex ?? playback.index
+    let elapsed = 0
+    for (let index = 0; index < anchor; index++) elapsed += playback.playlist.segments[index].duration
     for (let index = from; index < playback.playlist.segments.length; index++) {
+      if (index > anchor) elapsed += playback.playlist.segments[index - 1].duration
+      if (elapsed - playback.position > PREFETCH_WINDOW_SECONDS) break
       const segment = playback.playlist.segments[index]
       for (const dependency of segment.dependencies) if (!candidates.has(dependency.url)) candidates.set(dependency.url, dependency.kind)
       if (!candidates.has(segment.url)) candidates.set(segment.url, undefined)
@@ -824,6 +917,7 @@ export class ContinuousSegmentPrefetcher extends SegmentPrefetcher {
         if (this.playback !== playback || controller.signal.aborted) return null
         if (!result?.file || !this.disk.get(storage.key)) throw new Error('缓存下载未完成')
         this.failures.delete(url)
+        this.trackComplete(url)
         return result
       }).catch((error: unknown) => {
         if (this.playback !== playback || controller.signal.aborted) return null

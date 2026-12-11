@@ -15,6 +15,11 @@ const MAX_REDIRECTS = 5
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const responseNetworkOrigins = new WeakMap<Response, string>()
 
+// 桌面主进程共享 keep-alive 连接池：元数据请求与视频代理共用同一池，避免两套池把连接数翻倍。
+// Agent 只按 host:port 复用 socket，不保存证书/Host 状态；每请求仍钉已校验 IP 并保留原 Host/SNI/校验。
+export const sharedHttpAgent = new http.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 30000 })
+export const sharedHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 30000 })
+
 /** 只有整个请求链仍在授权 origin 中时返回；供持久化列表来源使用。 */
 export function responseLocalNetworkOrigin(response: Response): string | undefined {
   return responseNetworkOrigins.get(response)
@@ -123,6 +128,42 @@ function abortReason(signal: AbortSignal): Error {
   return error
 }
 
+// DNS 短缓存：只缓存「全部地址均通过公网策略」的结果，30 秒 TTL、最多 256 条（超限删最旧）。
+// 命中缓存后仍走与新鲜解析完全相同的地址校验（见 requestPinned），不得跳过；失败结果从不入缓存。
+// LAN 授权上下文不读不写此缓存：该路径每次新鲜解析并复检，避免私网答案被复用、放大 rebinding 窗口。
+const DNS_CACHE_TTL_MS = 30000
+const DNS_CACHE_MAX_ENTRIES = 256
+const dnsCache = new Map<string, { addresses: Array<{ address: string; family: number }>; expiresAt: number }>()
+
+function readDnsCache(hostname: string): Array<{ address: string; family: number }> | undefined {
+  const entry = dnsCache.get(hostname)
+  if (!entry) return undefined
+  if (entry.expiresAt <= Date.now()) {
+    dnsCache.delete(hostname)
+    return undefined
+  }
+  // 返回副本：调用方不得原地修改缓存中的地址列表。
+  return entry.addresses.map((answer) => ({ ...answer }))
+}
+
+/** 仅供测试清理跨用例残留的模块级 DNS 缓存；生产代码不得调用。 */
+export function clearDnsCacheForTests(): void {
+  dnsCache.clear()
+}
+
+function writeDnsCache(hostname: string, addresses: Array<{ address: string; family: number }>): void {
+  dnsCache.delete(hostname)
+  dnsCache.set(hostname, {
+    addresses: addresses.map((answer) => ({ ...answer })),
+    expiresAt: Date.now() + DNS_CACHE_TTL_MS
+  })
+  while (dnsCache.size > DNS_CACHE_MAX_ENTRIES) {
+    const oldest = dnsCache.keys().next().value as string | undefined
+    if (oldest === undefined) break
+    dnsCache.delete(oldest)
+  }
+}
+
 function throwIfAborted(signal?: AbortSignal | null): void {
   if (signal?.aborted) throw abortReason(signal)
 }
@@ -159,11 +200,27 @@ export async function requestPinned(
   const parsed = parseHttpUrl(value)
   const hostname = parsed.hostname.replace(/^\[|\]$/g, '')
   throwIfAborted(options.signal)
-  const literalFamily = isIP(hostname)
-  const addresses = literalFamily
-    ? [{ address: hostname, family: literalFamily }]
-    : await withSignal(lookup(hostname, { all: true, verbatim: true }), options.signal)
   const allowLocalNetwork = matchesLocalNetworkOrigin(parsed, options.localNetworkOrigin)
+  const literalFamily = isIP(hostname)
+  let addresses: Array<{ address: string; family: number }>
+  if (literalFamily) {
+    addresses = [{ address: hostname, family: literalFamily }]
+  } else if (allowLocalNetwork) {
+    // LAN 授权路径不读不写 DNS 缓存：每次新鲜解析，紧接着按同一策略复检全部答案。
+    addresses = await withSignal(lookup(hostname, { all: true, verbatim: true }), options.signal)
+  } else {
+    // 缓存命中同样经 withSignal 等待，保证 abort 在「解析」阶段即保留调用方 reason 而非落到建连的原生 AbortError。
+    addresses = await withSignal(
+      (async (): Promise<Array<{ address: string; family: number }>> =>
+        readDnsCache(hostname) ?? lookup(hostname, { all: true, verbatim: true }))(),
+      options.signal)
+    // 在校验之前先丢弃被取消的解析（withSignal 已在中止时 reject）；随后仅当全部答案通过
+    // 公网策略时才回写缓存。共享 Promise 的竞态下拒绝覆盖已被并发请求写回的新鲜条目。
+    throwIfAborted(options.signal)
+    if (addresses.length > 0 && addresses.every(({ address, family }) => isPublicAddress(address, family))) {
+      if (!dnsCache.has(hostname)) writeDnsCache(hostname, addresses)
+    }
+  }
   if (addresses.length === 0 || addresses.some(({ address, family }) =>
     !isPublicAddress(address, family) && !(allowLocalNetwork && isLocalNetworkAddress(address, family)))) {
     throw new NetworkPolicyError('目标地址未获授权，或包含回环、链路本地、保留地址；局域网源请在源编辑中明确授权')
@@ -184,7 +241,8 @@ export async function requestPinned(
       method: options.method ?? 'GET',
       headers: { ...options.headers, host: parsed.host },
       // LAN 授权连接不进入共享 keep-alive 池，避免撤销授权或 DNS 改变后复用旧私网 socket。
-      agent: allowLocalNetwork ? false : options.agent ?? false,
+      // 非 LAN 请求默认按协议使用共享 keep-alive Agent；调用方显式传入的 agent（含 false）优先。
+      agent: allowLocalNetwork ? false : options.agent ?? (parsed.protocol === 'https:' ? sharedHttpsAgent : sharedHttpAgent),
       lookup: pinnedLookup,
       family: selected.family,
       timeout: options.timeout,

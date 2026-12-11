@@ -44,7 +44,20 @@ module.exports = {
         }
       },
       fontFamily: {
+        // Inter-first for systems that have it; system-stack fallback needs no download.
         sans: [
+          'Inter',
+          'system-ui',
+          '-apple-system',
+          'Segoe UI',
+          'Microsoft YaHei UI',
+          'Microsoft YaHei',
+          'PingFang SC',
+          'sans-serif'
+        ],
+        // Display stack: same files as sans, paired with wider tracking via letterSpacing.display.
+        display: [
+          'Inter',
           'system-ui',
           '-apple-system',
           'Segoe UI',
@@ -54,13 +67,39 @@ module.exports = {
           'sans-serif'
         ]
       },
+      fontSize: {
+        display: ['48px', { lineHeight: '1.05', fontWeight: '700' }],
+        headline: ['30px', { lineHeight: '1.15', fontWeight: '650' }],
+        title: ['18px', { lineHeight: '1.3', fontWeight: '650' }],
+        body: ['14px', { lineHeight: '1.6', fontWeight: '400' }],
+        caption: ['12px', { lineHeight: '1.5', fontWeight: '400' }]
+      },
       letterSpacing: {
-        cinema: '0.22em'
+        cinema: '0.22em',
+        display: '-0.01em'
+      },
+      transitionTimingFunction: {
+        cinema: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        spring: 'cubic-bezier(0.34, 1.4, 0.64, 1)'
       },
       keyframes: {
+        // Transform route (compositor-friendly): the sweep band in
+        // global.css `.skeleton::after` is 200% wide and slides across.
         shimmer: {
-          '0%': { backgroundPosition: '-200% 0' },
-          '100%': { backgroundPosition: '200% 0' }
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(100%)' }
+        },
+        'page-enter': {
+          from: { opacity: '0', transform: 'translateY(8px)' },
+          to: { opacity: '1', transform: 'translateY(0)' }
+        },
+        'hero-in': {
+          from: { opacity: '0', transform: 'scale(1.02)' },
+          to: { opacity: '1', transform: 'scale(1)' }
+        },
+        'poster-in': {
+          from: { opacity: '0', transform: 'translateY(10px)' },
+          to: { opacity: '1', transform: 'translateY(0)' }
         },
         'fade-in': {
           from: { opacity: '0' },
@@ -99,9 +138,20 @@ module.exports = {
         'slide-in-right': 'slide-in-right 0.28s cubic-bezier(0.22, 1, 0.36, 1) both',
         float: 'float 4s ease-in-out infinite',
         'pulse-glow': 'pulse-glow 6s ease-in-out infinite',
-        sheen: 'sheen 0.9s ease-out'
+        sheen: 'sheen 0.9s ease-out',
+        'page-enter': 'page-enter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'hero-in': 'hero-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both',
+        // Stagger is driven by inline animation-delay on each poster.
+        'poster-in': 'poster-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both'
       },
       boxShadow: {
+        // Editorial elevation: 1px ring + restrained soft shadow (no colour bloom).
+        'elevation-1':
+          '0 0 0 1px rgb(255 255 255 / 0.06), 0 8px 24px -18px rgb(0 0 0 / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.05)',
+        'elevation-2':
+          '0 0 0 1px rgb(255 255 255 / 0.07), 0 18px 44px -26px rgb(0 0 0 / 0.92), inset 0 1px 0 rgb(255 255 255 / 0.06)',
+        'elevation-3':
+          '0 0 0 1px rgb(255 255 255 / 0.08), 0 32px 72px -34px rgb(0 0 0 / 0.96), inset 0 1px 0 rgb(255 255 255 / 0.07)',
         glow: '0 0 0 1px rgb(var(--accent) / 0.25), 0 12px 40px -12px rgb(var(--accent) / 0.45)',
         panel: '0 18px 50px -20px rgb(0 0 0 / 0.85)',
         cinema:
@@ -114,10 +164,11 @@ module.exports = {
         overlay: '0 32px 80px -36px rgb(0 0 0 / 0.95)'
       },
       borderRadius: {
-        control: '8px',
-        card: '12px',
-        panel: '16px',
-        sheet: '24px'
+        control: '10px',
+        poster: '10px',
+        card: '14px',
+        panel: '18px',
+        sheet: '28px'
       },
       transitionDuration: {
         control: '150ms',

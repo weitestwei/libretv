@@ -19,6 +19,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import com.libretv.mobile.MainActivity
 import com.libretv.mobile.PlayerActivity
 import com.libretv.mobile.net.Http
@@ -60,6 +61,8 @@ class PlaybackService : Service() {
 
     private var removeListener: (() -> Unit)? = null
     private var sessionReleased = false
+    private var lastPlaying = false
+    private var wifiLockEndsAtMs = 0L
 
     @Volatile
     private var coverBitmap: Bitmap? = null
@@ -188,6 +191,13 @@ class PlaybackService : Service() {
     }
 
     private fun refreshSession(info: PlaybackController.MediaInfo) {
+        // 状态同步入口（订阅回调与 onStartCommand 均必经）：播放时持有带超时的
+        // WifiLock，暂停时立即降级释放，避免暂停后长时间空占高性能 Wi-Fi。
+        // 只在状态变化时动作，不在每秒进度回调里反复 acquire/release。
+        if (info.playing != lastPlaying) {
+            lastPlaying = info.playing
+            if (info.playing) acquireWifiLock() else releaseWifiLock()
+        }
         val state = if (info.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
         val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
@@ -397,22 +407,62 @@ class PlaybackService : Service() {
     }
 
     private fun acquireLocks() {
-        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = powerManager.newWakeLock(
-            PowerManager.PARTIAL_WAKE_LOCK,
-            "libretv:playback"
-        ).apply {
-            setReferenceCounted(false)
-            acquire(WAKE_LOCK_HOLD_MS)
+        acquireWakeLock()
+        acquireWifiLock()
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) return
+            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val lock = wakeLock ?: powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "libretv:playback"
+            ).also { it.setReferenceCounted(false); wakeLock = it }
+            // 6 小时（WAKE_LOCK_HOLD_MS）不缩短：后台长播 / 长视频是核心场景。
+            // 这是 PARTIAL_WAKE_LOCK 且带硬超时兜底，进程被回收即失效；
+            // acquire(timeout) 超时自动释放，不用无限持有。
+            lock.acquire(WAKE_LOCK_HOLD_MS)
+        } catch (_: Exception) {
+            /* 拿不到锁仅可能更快进入休眠，不阻断前台服务本身 */
         }
-        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        wifiLock = wifiManager.createWifiLock(
-            WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-            "libretv:playback"
-        ).apply {
-            setReferenceCounted(false)
-            acquire()
+    }
+
+    // WifiLock 的 API 没有 acquire(timeout)（WakeLock 才有），超时靠主线程 Handler
+    // 到期主动 release 实现，效果等同：到期自动释放，不会无限占用。
+    private val wifiLockTimeout = Runnable {
+        if (!lastPlaying) return@Runnable
+        releaseWifiLock()
+        if (lastPlaying) acquireWifiLock() // 仍在播放则续期下一段 30min
+    }
+
+    private fun acquireWifiLock() {
+        try {
+            val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val lock = wifiLock ?: wifiManager.createWifiLock(
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                "libretv:playback"
+            ).also { it.setReferenceCounted(false); wifiLock = it }
+            // 带超时：WIFI_LOCK_HOLD_MS=30min。原来是无限 acquire()，进程若泄漏
+            // 会无限期占用高性能 Wi-Fi。与 WakeLock 的 6h 错开：连续播放>30min 时
+            // 由 Handler 到期自动续期（见 wifiLockTimeout）。
+            mainHandler.removeCallbacks(wifiLockTimeout)
+            if (!lock.isHeld) lock.acquire()
+            mainHandler.postDelayed(wifiLockTimeout, WIFI_LOCK_HOLD_MS)
+            wifiLockEndsAtMs = SystemClock.elapsedRealtime() + WIFI_LOCK_HOLD_MS
+        } catch (_: Exception) {
+            /* 拿不到锁仅可能降速，不阻断播放 */
         }
+    }
+
+    private fun releaseWifiLock() {
+        mainHandler.removeCallbacks(wifiLockTimeout)
+        try {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        } catch (_: Exception) {
+            /* ignore */
+        }
+        wifiLockEndsAtMs = 0L
     }
 
     private fun releaseLocks() {
@@ -421,11 +471,7 @@ class PlaybackService : Service() {
         } catch (_: Exception) {
             /* ignore */
         }
-        try {
-            if (wifiLock?.isHeld == true) wifiLock?.release()
-        } catch (_: Exception) {
-            /* ignore */
-        }
+        releaseWifiLock()
     }
 
     companion object {
@@ -442,7 +488,11 @@ class PlaybackService : Service() {
         const val ACTION_STOP = "com.libretv.mobile.playback.STOP"
         const val EXTRA_POSITION_MS = "positionMs"
 
+        // WakeLock 保留 6 小时：后台长播需要；PARTIAL 且带硬超时，进程回收即失效。
         private const val WAKE_LOCK_HOLD_MS = 6 * 60 * 60 * 1000L
+        // WifiLock 30 分钟一续：必须带超时防泄漏无限占用；与 WakeLock 6h 错开，
+        // Handler 到期自动释放/续期，暂停时立即释放（见 wifiLockTimeout）。
+        private const val WIFI_LOCK_HOLD_MS = 30 * 60 * 1000L
         private const val MAX_COVER_BYTES = 512 * 1024
 
         private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())

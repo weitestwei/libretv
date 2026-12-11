@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import Poster from '../Poster'
 import Icon from './Icon'
 import { cx } from '../../lib/utils'
@@ -17,7 +18,7 @@ interface Props {
   sourceLabel?: string
 }
 
-export default function PosterCard({
+function PosterCard({
   title,
   pic,
   meta,
@@ -37,10 +38,10 @@ export default function PosterCard({
       onClick={onClick}
       className={cx('media-poster-card group block w-full text-left focus-ring', emphasis && 'media-poster-card-featured', className)}
     >
-      <div className="media-poster-art">
+      <div className="media-poster-art rounded-poster ring-1 ring-white/10">
         <Poster src={pic} alt={title} className="h-full w-full" />
         {(badge || remarks) && (
-          <span className="media-poster-badge absolute left-2 top-2 max-w-[calc(100%-16px)] truncate bg-black/78 px-2 py-1 text-[10px] font-semibold text-white">
+          <span className="media-poster-badge absolute left-2 top-2 max-w-[calc(100%-16px)] truncate rounded-[4px] px-2 py-1 text-[10px] font-semibold text-white">
             {badge ?? remarks}
           </span>
         )}
@@ -53,12 +54,12 @@ export default function PosterCard({
           <Icon name="play" size={13} className="ml-0.5" />
         </span>
         {typeof progress === 'number' && progress > 0 && (
-          <div className="absolute inset-x-0 bottom-0 h-1 bg-black/55">
-            <div className="h-full bg-accent" style={{ width: `${Math.min(100, progress)}%` }} />
+          <div className="absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-b-poster bg-black/55">
+            <div className="h-full rounded-r-full bg-accent" style={{ width: `${Math.min(100, progress)}%` }} />
           </div>
         )}
       </div>
-      <p className="media-poster-title mt-2 truncate text-[13px] font-semibold text-text-primary transition-colors group-hover:text-accent-soft">{title}</p>
+      <p className="media-poster-title mt-2 truncate text-body font-semibold text-text-primary transition-colors group-hover:text-accent-soft">{title}</p>
       {(meta || sourceLabel || sourceCount) && (
         <div className="media-poster-meta mt-0.5 flex min-h-4 items-center justify-between gap-2 text-[11px] text-text-tertiary">
           <span className="truncate">{sourceLabel ?? meta}</span>
@@ -68,3 +69,7 @@ export default function PosterCard({
     </button>
   )
 }
+
+// 纯展示组件：默认浅比较 memo。调用方须保证 onClick 引用稳定（见各页 item 级回调缓存），
+// 否则 memo 失效但功能不变。
+export default memo(PosterCard)

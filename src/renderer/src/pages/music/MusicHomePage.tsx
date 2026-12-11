@@ -172,7 +172,7 @@ export default function MusicHomePage(): JSX.Element {
                   公共示例音源
                 </span>
               </div>
-              <h2 className="max-w-xl text-[26px] font-bold leading-tight text-text-primary sm:text-[32px]">
+              <h2 className="max-w-xl text-headline font-bold leading-tight text-text-primary sm:text-display">
                 {featured.name}
               </h2>
               <p className="mt-2 line-clamp-2 max-w-xl text-[12px] leading-relaxed text-text-tertiary">
@@ -262,7 +262,7 @@ export default function MusicHomePage(): JSX.Element {
               key={playlist.id}
               playlist={playlist}
               tracks={tracks}
-              className="music-rail-item w-[160px] shrink-0 sm:w-[180px]"
+              className="music-rail-item w-[160px] shrink-0 transition-shadow duration-panel ease-cinema hover:shadow-elevation-2 sm:w-[180px]"
             />
           ))}
           <button
@@ -293,7 +293,7 @@ export default function MusicHomePage(): JSX.Element {
               <TrackCard
                 key={track.id}
                 track={track}
-                className="music-rail-item w-[130px] shrink-0 sm:w-[144px]"
+                className="music-rail-item w-[130px] shrink-0 transition-shadow duration-panel ease-cinema hover:shadow-elevation-2 sm:w-[144px]"
                 onPlay={(item) => playOnlineQueue([item], item.id)}
                 onFavorite={(item) => {
                   const added = toggleOnlineFavorite(item)
@@ -330,7 +330,7 @@ export default function MusicHomePage(): JSX.Element {
               <TrackCard
                 key={track.id}
                 track={track}
-                className="music-rail-item w-[130px] shrink-0 sm:w-[144px]"
+                className="music-rail-item w-[130px] shrink-0 transition-shadow duration-panel ease-cinema hover:shadow-elevation-2 sm:w-[144px]"
                 queue={recentTracks.map((item) => item.id)}
               />
             ))}
@@ -438,7 +438,7 @@ function ContinueCard({
             </span>
             {isCurrent && playing && <Equalizer playing bars={3} className="h-2.5 text-accent-soft"/>}
           </div>
-          <p className="mt-0.5 truncate text-[13.5px] font-semibold text-white">{track.title}</p>
+              <p className="mt-0.5 truncate text-title font-semibold text-white">{track.title}</p>
           <p className="truncate text-[10.5px] text-slate-400">
             {track.artist}
             {showProgress ? ` · ${formatTime(position)} / ${formatTime(duration)}` : ''}

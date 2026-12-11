@@ -52,7 +52,7 @@ const api = {
       ipcRenderer.invoke(IPC.prewarm, payload) as Promise<boolean>,
     cacheStart: (payload: { url: string; position: number }): Promise<string | null> =>
       ipcRenderer.invoke(IPC.playbackCacheStart, payload),
-    cacheUpdate: (payload: { sessionId: string; position: number }): Promise<VideoCacheStatus | null> =>
+    cacheUpdate: (payload: { sessionId: string; position: number; paused?: boolean }): Promise<VideoCacheStatus | null> =>
       ipcRenderer.invoke(IPC.playbackCacheUpdate, payload),
     cacheStop: (payload: { sessionId: string }): Promise<boolean> =>
       ipcRenderer.invoke(IPC.playbackCacheStop, payload)

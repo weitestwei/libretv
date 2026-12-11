@@ -5,18 +5,22 @@ import { normalizeResolvedPlay } from '../mobile/platform'
 
 export interface PlaybackLoaderApi {
   settings(): Promise<{ rememberProgress: boolean }>
-  detail(payload: { sourceId: string; vodId: string; fresh: true }): Promise<unknown>
+  detail(payload: { sourceId: string; vodId: string; fresh?: boolean }): Promise<unknown>
   sources(): Promise<SourceConfig[]>
   resolve(payload: ResolvePlayParams): Promise<unknown>
 }
 
-/** Resolve a new address only after settings, current source and fresh catalog identity are ready. */
+/**
+ * Resolve a new address only after settings, current source and catalog identity are ready.
+ * `fresh`（默认 true）决定详情是否强制回源：调用方做"只重解析地址"的轻量恢复时传 false，
+ * 命中主进程详情缓存则零回源成本；拿不到有效详情时由调用方升级为默认 fresh 全量重拉。
+ */
 export async function loadVodPlayback(
   api: PlaybackLoaderApi,
   sourceId: string,
   vodId: string,
   requested: PlaybackSelection,
-  options: { preservePosition?: boolean; isCurrent?: () => boolean } = {}
+  options: { preservePosition?: boolean; isCurrent?: () => boolean; fresh?: boolean } = {}
 ) {
   const assertCurrent = (): void => {
     if (options.isCurrent && !options.isCurrent()) throw new Error('播放请求已取消')
@@ -25,7 +29,7 @@ export async function loadVodPlayback(
   assertCurrent()
   if (!sourceId || !vodId) throw new Error('缺少影片或来源信息，请返回详情页重新选择。')
   const [value, sources] = await Promise.all([
-    api.detail({ sourceId, vodId, fresh: true }),
+    api.detail({ sourceId, vodId, fresh: options.fresh ?? true }),
     api.sources()
   ])
   assertCurrent()

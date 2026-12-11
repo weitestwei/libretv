@@ -12,7 +12,6 @@
  * 仅监听 127.0.0.1，随机端口 + 每次启动随机 token 路径，防止本机其他程序滥用。
  */
 import http from 'node:http'
-import https from 'node:https'
 import { PassThrough } from 'node:stream'
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto'
 import type { Socket } from 'node:net'
@@ -25,7 +24,10 @@ import {
 import {
   DEFAULT_VIDEO_CACHE_BYTES, VideoCacheDisk, VideoCacheLimitedError, type VideoCacheWriter
 } from './video-cache-disk'
-import { BodyLimitError, DEFAULT_UA, nodeBodyStream, parseHttpUrl, readBoundedBytes, requestPinned } from './http'
+import {
+  BodyLimitError, DEFAULT_UA, nodeBodyStream, parseHttpUrl, readBoundedBytes, requestPinned,
+  sharedHttpAgent, sharedHttpsAgent
+} from './http'
 
 export interface ProxyInfo {
   base: string
@@ -113,10 +115,6 @@ const sharedSegmentStreams = new Map<string, PassThrough>()
 const claimedSharedStreams = new WeakSet<PassThrough>()
 const prefetchStreamTasks = new Map<string, PrefetchStreamTask>()
 let sharedStreamClaims = 0
-
-// 上游 keep-alive 连接池：分片请求复用 TCP，避免每片重新 TLS 握手（实测 300ms RTT 下省 0.5~1.3s/片）
-const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 30000 })
-const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 30000 })
 
 /** 预取器：用与普通请求相同的头部策略，经连接池拉取分片供缓存。 */
 const prefetchFetch = (url: string, ctx: ProxyRequestContext, signal?: AbortSignal,
@@ -373,7 +371,7 @@ async function fetchPrefetchAttempt(
         Accept: '*/*',
         'Accept-Encoding': 'identity'
       },
-      agent: parseHttpUrl(url).protocol === 'https:' ? httpsAgent : httpAgent,
+      agent: parseHttpUrl(url).protocol === 'https:' ? sharedHttpsAgent : sharedHttpAgent,
       timeout: PREFETCH_TIMEOUT_MS,
       signal: upstreamSignal,
       localNetworkOrigin: grant?.origin
@@ -760,7 +758,7 @@ export async function startPlaybackCache(proxyUrl: string, position: number): Pr
   }
 }
 
-export function updatePlaybackCache(sessionId: string, position: number): VideoCacheStatus {
+export function updatePlaybackCache(sessionId: string, position: number, paused?: boolean): VideoCacheStatus {
   const binding = playbackCache
   if (!binding || binding.id !== sessionId || !Number.isFinite(position) || position < 0) return idleVideoCacheStatus()
   binding.position = position
@@ -774,7 +772,7 @@ export function updatePlaybackCache(sessionId: string, position: number): VideoC
       const record = mediaRecords(binding.target).at(-1)
       if (record) activateCacheRecord(binding, record)
     }
-    const status = prefetcher.update(sessionId, position)
+    const status = prefetcher.update(sessionId, position, paused)
     if (binding.error && status.state === 'idle') return { ...status, state: 'error', error: binding.error }
     return status
   }
@@ -826,8 +824,8 @@ export function stopProxy(): void {
   cachePlaylistAliases.clear()
   for (const s of sockets) s.destroy()
   sockets.clear()
-  httpAgent.destroy()
-  httpsAgent.destroy()
+  sharedHttpAgent.destroy()
+  sharedHttpsAgent.destroy()
   clearPrefetchState()
   for (const token of localNetworkGrants.keys()) removeLocalNetworkGrant(token)
   server?.close()
@@ -1235,7 +1233,7 @@ async function pipeTarget(
   try {
     upRes = await requestPinned(target.url, {
       headers,
-      agent: parsed.protocol === 'https:' ? httpsAgent : httpAgent,
+      agent: parsed.protocol === 'https:' ? sharedHttpsAgent : sharedHttpAgent,
       timeout: UPSTREAM_IDLE_TIMEOUT_MS,
       signal: upstreamSignal,
       localNetworkOrigin: grant?.origin
@@ -1368,6 +1366,8 @@ async function pipePlayerToDisk(
 ): Promise<void> {
   let writer: VideoCacheWriter | undefined
   let cacheError: unknown
+  /** 落盘串行链：writer.append 内部已按 serial 保序，这里只累积不 await，使出流不阻塞于写盘；末尾 await 全链保证最终一致。 */
+  let appendChain: Promise<void> = Promise.resolve()
   let size = 0
   const declared = response.headers['content-length'] === undefined ? undefined : Number(response.headers['content-length'])
   try {
@@ -1379,21 +1379,35 @@ async function pipePlayerToDisk(
       const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value as Uint8Array)
       size += chunk.length
       if (writer) {
-        try {
-          if (size > PREFETCH_SEGMENT_MAX_BYTES) throw new BodyLimitError(PREFETCH_SEGMENT_MAX_BYTES)
-          await writer.append(chunk)
-        } catch (error) { cacheError = error; await writer.abort(); writer = undefined }
+        if (size > PREFETCH_SEGMENT_MAX_BYTES) {
+          cacheError = new BodyLimitError(PREFETCH_SEGMENT_MAX_BYTES)
+          await writer.abort(); writer = undefined
+        } else {
+          // fire-and-forget：错误只计数并丢弃后续捕获，不回压已写出的播放流；
+          // commit/abort 仍在 appendChain 之后执行，文件最终一致且顺序不变。
+          const current = writer
+          appendChain = appendChain.then(() => current.append(chunk)).catch(async (error: unknown) => {
+            if (cacheError === undefined) cacheError = error
+            await current.abort().catch(() => undefined)
+            if (writer === current) writer = undefined
+          })
+        }
       }
       if (signal.aborted || res.destroyed) throw new Error('播放请求已取消')
       if (!res.write(chunk)) await waitForDrain(res, signal)
     }
-    if (writer) {
+    await appendChain
+    if (writer && cacheError === undefined) {
       try { await writer.commit(response.headers['content-type'] as string | undefined) }
       catch (error) { cacheError = error; await writer.abort() }
+      writer = undefined
+    } else if (writer) {
+      await writer.abort().catch(() => undefined)
       writer = undefined
     }
     res.end()
   } catch {
+    await appendChain.catch(() => undefined)
     await writer?.abort()
     response.destroy()
     res.destroy()

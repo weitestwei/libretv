@@ -6,7 +6,7 @@ import type { LookupAddress } from 'node:dns'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import {
-  BodyLimitError, BodyTimeoutError, NetworkPolicyError, fetchWithTimeout,
+  BodyLimitError, BodyTimeoutError, NetworkPolicyError, clearDnsCacheForTests, fetchWithTimeout,
   readBoundedBytes, readBoundedJson, readBoundedText, requestPinned,
   responseLocalNetworkOrigin, sourceLocalNetworkOrigin
 } from './http'
@@ -55,6 +55,7 @@ beforeEach(() => {
   requests = []
   responses = []
   requestObjects = []
+  clearDnsCacheForTests()
   mockedLookup.mockReset()
   mockedLookup.mockResolvedValue([{ address: '8.8.8.8', family: 4 }] as never)
   requestSpy = vi.spyOn(http, 'request')

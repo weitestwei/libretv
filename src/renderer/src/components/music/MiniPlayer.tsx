@@ -14,15 +14,62 @@ interface Props {
   compact?: boolean
 }
 
+/** 紧凑条顶部进度条：独立订阅 position/duration，避免父组件整树随 position 重渲染 */
+function MiniProgressBar({ live }: { live: boolean }): JSX.Element {
+  const position = useMusicStore((state) => state.position)
+  const duration = useMusicStore((state) => state.duration)
+  const percent = !live && duration > 0 ? Math.min(100, (position / duration) * 100) : 0
+  return (
+    <div
+      className={cx('h-full transition-[width] duration-300', live ? 'bg-emerald-400' : 'bg-accent')}
+      style={{ width: live ? '100%' : `${percent}%` }}
+    />
+  )
+}
+
+/** 紧凑条时间文本：独立订阅 position/duration */
+function MiniTimeText({ live }: { live: boolean }): JSX.Element {
+  const position = useMusicStore((state) => state.position)
+  const duration = useMusicStore((state) => state.duration)
+  return (
+    <>
+      {!live && duration > 0 ? ` · ${formatTime(position)} / ${formatTime(duration)}` : ''}
+    </>
+  )
+}
+
+/** 桌面条进度区：独立订阅 position/duration/seek，父组件不再随 position 重渲染 */
+function MiniProgressControls({ live }: { live: boolean }): JSX.Element {
+  const position = useMusicStore((state) => state.position)
+  const duration = useMusicStore((state) => state.duration)
+  const seek = useMusicStore((state) => state.seek)
+  return (
+    <div className="flex w-full min-w-0 max-w-[560px] items-center gap-2.5">
+      <span className="w-9 shrink-0 text-right font-mono text-[10px] tabular-nums text-slate-500">
+        {live ? 'LIVE' : formatTime(position)}
+      </span>
+      <MusicSlider
+        value={position}
+        max={live ? 0 : duration}
+        onChange={seek}
+        disabled={live || duration <= 0}
+        className="min-w-0 flex-1"
+      />
+      <span className="w-9 shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
+        {live ? '∞' : formatTime(duration)}
+      </span>
+    </div>
+  )
+}
+
 /** 常驻底部播放条：路由切换不中断播放 */
 export default function MiniPlayer({ compact = false }: Props): JSX.Element | null {
   const nav = useNavigate()
   const currentId = useMusicStore((state) => state.currentId)
-  const tracks = useMusicStore((state) => state.tracks)
+  // 按 id 取当前曲目，避免订阅整个 tracks 数组随任意曲目变更重渲染
+  const track = useMusicStore((state) => state.tracks.find((item) => item.id === currentId))
   const playing = useMusicStore((state) => state.playing)
   const buffering = useMusicStore((state) => state.buffering)
-  const position = useMusicStore((state) => state.position)
-  const duration = useMusicStore((state) => state.duration)
   const volume = useMusicStore((state) => state.volume)
   const muted = useMusicStore((state) => state.muted)
   const repeat = useMusicStore((state) => state.repeat)
@@ -31,7 +78,6 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
   const toggle = useMusicStore((state) => state.toggle)
   const next = useMusicStore((state) => state.next)
   const prev = useMusicStore((state) => state.prev)
-  const seek = useMusicStore((state) => state.seek)
   const setVolume = useMusicStore((state) => state.setVolume)
   const toggleMute = useMusicStore((state) => state.toggleMute)
   const cycleRepeat = useMusicStore((state) => state.cycleRepeat)
@@ -40,11 +86,9 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
   const closePlayer = useMusicStore((state) => state.closePlayer)
 
   const [queueOpen, setQueueOpen] = useState(false)
-  const track = tracks.find((item) => item.id === currentId)
   if (!track) return null
 
   const favorite = favorites.includes(track.id)
-  const percent = !track.radio && duration > 0 ? Math.min(100, (position / duration) * 100) : 0
   const live = Boolean(track.radio)
 
   const openNowPlaying = (): void => { void nav('/music/now') }
@@ -75,10 +119,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
         <div className="shrink-0 px-3 pb-1">
           <div className="tv-mini-player stream-panel relative overflow-hidden rounded-[8px]" data-accent="rose">
             <div className="absolute inset-x-0 top-0 h-[2px] bg-white/[0.08]">
-              <div
-                className={cx('h-full transition-[width] duration-300', live ? 'bg-emerald-400' : 'bg-accent')}
-                style={{ width: live ? '100%' : `${percent}%` }}
-              />
+              <MiniProgressBar live={live} />
             </div>
             <div
               role="button"
@@ -110,7 +151,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
                 </div>
                 <p className="mt-0.5 truncate text-[10px] text-slate-500">
                   {track.artist}
-                  {!live && duration > 0 ? ` · ${formatTime(position)} / ${formatTime(duration)}` : ''}
+                  <MiniTimeText live={live} />
                 </p>
               </div>
               {playButton(34)}
@@ -226,21 +267,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
                   onClick={cycleRepeat}
                 />
               </div>
-              <div className="flex w-full min-w-0 max-w-[560px] items-center gap-2.5">
-                <span className="w-9 shrink-0 text-right font-mono text-[10px] tabular-nums text-slate-500">
-                  {live ? 'LIVE' : formatTime(position)}
-                </span>
-                <MusicSlider
-                  value={position}
-                  max={live ? 0 : duration}
-                  onChange={seek}
-                  disabled={live || duration <= 0}
-                  className="min-w-0 flex-1"
-                />
-                <span className="w-9 shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
-                  {live ? '∞' : formatTime(duration)}
-                </span>
-              </div>
+              <MiniProgressControls live={live} />
             </div>
 
             <div className="ml-auto flex shrink-0 items-center gap-1 md:hidden">

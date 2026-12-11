@@ -102,14 +102,14 @@ export default function Sheet({
 
   const panelClass =
     side === 'bottom'
-      ? 'w-full max-w-2xl rounded-t-[26px] animate-slide-up'
+      ? 'w-full max-w-2xl rounded-t-sheet animate-slide-up'
       : side === 'right'
-        ? 'h-full w-[392px] max-w-[92vw] rounded-l-[24px] animate-slide-in-right'
-        : cx('w-full rounded-[22px] animate-scale-in', wide ? 'max-w-3xl' : 'max-w-md')
+        ? 'h-full w-[392px] max-w-[92vw] rounded-l-panel animate-slide-in-right'
+        : cx('w-full rounded-panel animate-scale-in', wide ? 'max-w-3xl' : 'max-w-md')
 
   return createPortal(
     <div
-      className={cx('stream-sheet fixed inset-0 z-[300] flex animate-fade-in bg-black/[0.72] backdrop-blur-md', sideClass)}
+      className={cx('stream-sheet fixed inset-0 z-[300] flex animate-fade-in bg-black/[0.72]', sideClass)}
       onClick={onClose}
     >
       <div
@@ -118,7 +118,7 @@ export default function Sheet({
         role="dialog"
         aria-modal="true"
         className={cx(
-          'stream-sheet-panel flex max-h-[92vh] flex-col overflow-hidden border border-white/[0.09] bg-ink-900/[0.97] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_40px_100px_-40px_rgba(0,0,0,1)] backdrop-blur-2xl',
+          'stream-sheet-panel flex max-h-[92vh] flex-col overflow-hidden border border-white/[0.09] bg-ink-900/[0.97] shadow-elevation-3',
           panelClass,
           side === 'bottom' && 'stream-sheet-panel-bottom max-h-[88vh]',
           className
@@ -133,21 +133,21 @@ export default function Sheet({
         {!bare && (
           <div className="flex shrink-0 items-start justify-between gap-3 px-5 pb-3 pt-4">
             <div className="min-w-0">
-              {title && <h3 className="truncate text-[15.5px] font-semibold tracking-tight text-white">{title}</h3>}
-              {subtitle && <p className="mt-0.5 text-[11.5px] text-slate-500">{subtitle}</p>}
+              {title && <h3 className="truncate text-title font-semibold tracking-tight text-white">{title}</h3>}
+              {subtitle && <p className="mt-0.5 text-caption text-slate-500">{subtitle}</p>}
             </div>
             <IconButton
               icon="close"
               label="关闭"
-              variant="ghost"
+              variant="soft"
               onClick={onClose}
-              className="-mr-2 -mt-1 text-slate-400 hover:bg-white/[0.08] hover:text-white"
+              className="-mr-2 -mt-1"
             />
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4" data-sheet-body>{children}</div>
         {footer && (
-          <div className="shrink-0 border-t border-white/[0.07] bg-ink-900/95 px-5 py-3">{footer}</div>
+          <div className="shrink-0 border-t border-white/[0.07] bg-surface-raised/60 px-5 py-3">{footer}</div>
         )}
       </div>
     </div>,

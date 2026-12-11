@@ -141,12 +141,43 @@ export default function DiscoverPage(): JSX.Element {
     return () => observer.disconnect()
   }, [hasMore, loading, page, initialLoading, load])
 
-  const openItem = (item: AggregatedItem): void => {
-    if (item.sources.length > 1) setPick(item)
-    else {
-      const s = item.sources[0]
-      if (s) nav(`/detail/${s.sourceId}/${s.vod.vod_id}`)
+  const openItem = useCallback(
+    (item: AggregatedItem): void => {
+      if (item.sources.length > 1) setPick(item)
+      else {
+        const s = item.sources[0]
+        if (s) nav(`/detail/${s.sourceId}/${s.vod.vod_id}`)
+      }
+    },
+    [nav]
+  )
+
+  // 按 key 缓存的稳定点击回调：使已 memo 化的 PosterCard 跨重渲染命中浅比较。
+  // 翻页追加是本页主要重渲染源（触底加载时旧卡不应集体重渲染）；闭包只捕获 key，
+  // 点击经 itemByKeyRef 取最新 item，与旧内联语义一致。换页 replace 时清缓存索引防跨页串扰。
+  const itemClickCache = useRef(new Map<string, () => void>())
+  const itemByKeyRef = useRef(new Map<string, AggregatedItem>())
+  const openItemRef = useRef(openItem)
+  openItemRef.current = openItem
+  useEffect(() => {
+    const byKey = new Map(items.map((it) => [it.key, it]))
+    itemByKeyRef.current = byKey
+    for (const key of itemClickCache.current.keys()) {
+      if (!byKey.has(key)) itemClickCache.current.delete(key)
     }
+  }, [items])
+  const clickForItem = (item: AggregatedItem): (() => void) => {
+    const cache = itemClickCache.current
+    let fn = cache.get(item.key)
+    if (!fn) {
+      const key = item.key
+      fn = () => {
+        const current = itemByKeyRef.current.get(key)
+        if (current) openItemRef.current(current)
+      }
+      cache.set(key, fn)
+    }
+    return fn
   }
 
   return (
@@ -306,7 +337,7 @@ export default function DiscoverPage(): JSX.Element {
                   meta={[item.year, item.typeName].filter(Boolean).join(' · ')}
                   remarks={item.remarks}
                   badge={item.sources.length > 1 ? `${item.sources.length} 源` : undefined}
-                  onClick={() => openItem(item)}
+                  onClick={clickForItem(item)}
                 />
               ))}
             </div>

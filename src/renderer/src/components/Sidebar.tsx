@@ -104,7 +104,7 @@ export default function Sidebar(): JSX.Element {
       <button
         type="button"
         onClick={() => nav(musicMode && currentTrack ? '/music/now' : '/sources')}
-        className="sidebar-health relative mt-3 hidden overflow-hidden rounded-2xl border border-border-subtle bg-surface-raised p-3 text-left lg:block"
+        className="sidebar-health relative mt-3 hidden overflow-hidden rounded-card border border-border-subtle bg-surface-raised p-3 text-left shadow-elevation-1 lg:block"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-[12px] font-semibold text-text-primary">
@@ -144,7 +144,7 @@ function NavGroup({
 }): JSX.Element {
   return (
     <div className={className}>
-      <p className="sidebar-group-label hidden px-2.5 pb-1.5 pt-0.5 text-[11px] font-medium text-text-tertiary lg:block">
+      <p className="sidebar-group-label hidden px-2.5 pb-1.5 pt-0.5 text-caption font-medium text-text-tertiary lg:block">
         {label}
       </p>
       <div className="flex flex-col gap-1">
@@ -156,18 +156,16 @@ function NavGroup({
             title={itemLabel}
             className={({ isActive }) =>
               cx(
-                'stream-nav-link group relative flex min-h-11 items-center justify-center gap-0 rounded-xl border px-0 py-2 text-[13px] transition-all duration-150 sidebar-nav-link lg:justify-start lg:gap-2.5 lg:px-3',
+                'stream-nav-link group relative flex min-h-11 items-center justify-center gap-0 rounded-control border px-0 py-2 text-[13px] transition-all duration-150 sidebar-nav-link lg:justify-start lg:gap-2.5 lg:px-3',
                 isActive
-                  ? 'border-accent/30 bg-gradient-to-r from-accent/[0.2] via-accent/[0.08] to-transparent font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                  ? 'border-transparent font-medium text-white'
                   : 'border-transparent text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
               )
             }
           >
             {({ isActive }) => (
               <>
-                {isActive && (
-                  <span className="pointer-events-none absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-accent shadow-[0_0_10px_rgb(var(--accent))]" />
-                )}
+                {/* 激活指示条由 global.css 的 [aria-current] 规则统一提供（左侧 inset 条），此处不重复叠加 */}
                 <Icon
                   name={icon}
                   size={16}

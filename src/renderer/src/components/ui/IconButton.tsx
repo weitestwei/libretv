@@ -15,7 +15,7 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variants: Record<Variant, string> = {
   plain: 'text-slate-400 hover:bg-white/[0.07] hover:text-slate-100',
-  soft: 'bg-white/[0.06] text-slate-300 ring-1 ring-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:bg-white/10 hover:text-white',
+  soft: 'bg-white/[0.06] text-slate-300 ring-1 ring-white/10 shadow-elevation-1 hover:bg-white/10 hover:text-white',
   ghost: 'text-slate-500 hover:bg-white/[0.05] hover:text-slate-200',
   danger: 'text-slate-500 hover:bg-red-500/15 hover:text-red-300'
 }
@@ -39,7 +39,9 @@ export default function IconButton({
       className={cx(
         'ui-icon-button inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition duration-200 active:scale-95',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-40',
-        active ? 'bg-accent/[0.16] text-accent-soft ring-1 ring-accent/30' : variants[variant],
+        active
+          ? 'bg-gradient-to-b from-accent-soft via-accent to-accent-deep text-white shadow-elevation-1 hover:brightness-110'
+          : variants[variant],
         className
       )}
       {...rest}

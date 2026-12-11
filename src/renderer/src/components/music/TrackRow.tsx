@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { memo, type KeyboardEvent, type ReactNode } from 'react'
 import type { MusicTrack } from '../../music/types'
 import { onlineBadgeLabel } from '../../music/online'
 import { useMusicStore } from '../../state/music'
@@ -24,7 +24,7 @@ interface Props {
   onFavorite?: (track: MusicTrack) => void
 }
 
-export default function TrackRow({
+function TrackRow({
   track,
   queue,
   index,
@@ -37,14 +37,15 @@ export default function TrackRow({
 }: Props): JSX.Element {
   const currentId = useMusicStore((state) => state.currentId)
   const playing = useMusicStore((state) => state.playing)
-  const favorites = useMusicStore((state) => state.favorites)
+  // 布尔选择器：只关心「本曲是否收藏」，收藏任意他曲时本行选择结果不变，不触发重渲染。
+  // （父组件未传 isFav 且收藏状态全网共享 store 内，改为在此处收敛，不扩散到两个调用方签名。）
+  const favorite = useMusicStore((state) => state.favorites.includes(track.id))
   const playTrack = useMusicStore((state) => state.playTrack)
   const toggle = useMusicStore((state) => state.toggle)
   const toggleFavorite = useMusicStore((state) => state.toggleFavorite)
 
   const active = currentId === track.id
   const isPlaying = active && playing
-  const favorite = favorites.includes(track.id)
 
   const play = (): void => {
     if (active) {
@@ -182,3 +183,8 @@ export default function TrackRow({
     </div>
   )
 }
+
+// memo 化：列表父层只在 items 变化时重渲染，行 props（track 引用、queue 数组）稳定时跳过重渲染。
+// 注意：调用方若内联传入 queue={items.map(...)}（新数组）或 trailing（新节点），浅比较会失效 → 功能无变化、
+// 仅少一次跳过机会；当前两处音乐页调用方即属此形态，未改其签名（清单外文件不扩散）。
+export default memo(TrackRow)

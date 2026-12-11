@@ -6,6 +6,8 @@ import type { ReadStream } from 'node:fs'
 
 export const DEFAULT_VIDEO_CACHE_BYTES = 4 * 1024 ** 3
 export const VIDEO_CACHE_FREE_RESERVE = 512 * 1024 ** 2
+/** 空间查询节流窗口：makeRoom/fits 每秒最多真正 statfsSync 一次，其余复用进程内缓存结果。 */
+export const VIDEO_CACHE_FREE_SPACE_QUERY_MS = 1000
 
 export class VideoCacheLimitedError extends Error {
   constructor(readonly requiredBytes = 1) { super('缓存空间不足'); this.name = 'VideoCacheLimitedError' }
@@ -40,7 +42,10 @@ export class VideoCacheDisk {
   readonly directory: string
   maxBytes: number
   private readonly reserveBytes: number
-  private readonly available: () => number
+  private readonly queryFreeSpace: () => number
+  /** 上次真正查询空闲空间的时刻；窗口内直接复用 cachedFreeBytes。保守语义见 freeSpace()。 */
+  private freeSpaceQueriedAt = 0
+  private cachedFreeBytes = Number.POSITIVE_INFINITY
 
   constructor(directory: string, options: { maxBytes?: number; reserveBytes?: number; availableBytes?: () => number } = {}) {
     // 独占子目录；清理只触及本模块签名的文件，绝不递归删除调用者目录。
@@ -49,7 +54,7 @@ export class VideoCacheDisk {
       ? Math.floor(options.maxBytes!) : DEFAULT_VIDEO_CACHE_BYTES
     this.reserveBytes = options.reserveBytes ?? VIDEO_CACHE_FREE_RESERVE
     mkdirSync(this.directory, { recursive: true })
-    this.available = options.availableBytes ?? (() => {
+    this.queryFreeSpace = options.availableBytes ?? (() => {
       const stats = statfsSync(this.directory)
       return Number(stats.bavail) * Number(stats.bsize)
     })
@@ -275,6 +280,21 @@ export class VideoCacheDisk {
 
   canWrite(bytes = 1): boolean { return !this.closed && !this.clearing && this.makeRoom(bytes) }
 
+  /**
+   * 节流的空闲空间查询：窗口内（1000ms）复用上次结果，不再每次 statfsSync。
+   * 缓存结果可能过期：过期后仍可能误判空间不足而拒绝写入——这是可接受的保守行为
+   * （拒绝写入优于写爆磁盘、侵占 512 MiB 保留空间）；空间真正恢复后下一个窗口即可重试。
+   * 查询本身抛错时沿用原语义：由 makeRoom 的 fits() catch 视为空间不足。
+   */
+  private freeSpace(): number {
+    const now = Date.now()
+    if (now - this.freeSpaceQueriedAt < VIDEO_CACHE_FREE_SPACE_QUERY_MS) return this.cachedFreeBytes
+    const free = this.queryFreeSpace()
+    this.cachedFreeBytes = free
+    this.freeSpaceQueriedAt = now
+    return free
+  }
+
   private drainReaders(): Promise<void> {
     return Promise.all([...this.readers].map((stream) => new Promise<void>((resolve) => {
       if (stream.closed) { resolve(); return }
@@ -287,7 +307,7 @@ export class VideoCacheDisk {
     const fits = (): boolean => {
       try {
         return this.committedBytes + this.reservedBytes + extra <= this.maxBytes &&
-          this.available() - Math.max(0, this.reservedBytes - this.writtenBytes) - extra >= this.reserveBytes
+          this.freeSpace() - Math.max(0, this.reservedBytes - this.writtenBytes) - extra >= this.reserveBytes
       } catch { return false }
     }
     if (fits()) return true

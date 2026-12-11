@@ -47,6 +47,8 @@ export default function LivePage(): JSX.Element {
   const [loading, setLoading] = useState(true)
   const [currentGroup, setCurrentGroup] = useState('全部')
   const [keyword, setKeyword] = useState('')
+  /** 输入筛选词（150ms 防抖后生效）：频道量大，逐字符全量过滤太贵。 */
+  const [debouncedKeyword, setDebouncedKeyword] = useState('')
   const [favOnly, setFavOnly] = useState(false)
   const [liveFavorites, setLiveFavorites] = useState<LiveFavorite[]>([])
   const [refreshing, setRefreshing] = useState(false)
@@ -83,6 +85,19 @@ export default function LivePage(): JSX.Element {
     void load()
   }, [load])
 
+  // 150ms 输入防抖：过滤走 debouncedKeyword，输入不清空时立即生效（清空无延迟）。
+  useEffect(() => {
+    if (!keyword) {
+      setDebouncedKeyword('')
+      return
+    }
+    const timer = setTimeout(() => setDebouncedKeyword(keyword), 150)
+    return () => clearTimeout(timer)
+  }, [keyword])
+
+  // 收藏 URL 索引：merged 过滤与单行 isFav 都走 Set O(1) 查找，替代逐项 some 的 O(n·f)。
+  const favoriteUrlSet = useMemo(() => new Set(liveFavorites.map((f) => f.url)), [liveFavorites])
+
   const allChannels = useMemo(() => {
     const list: ChannelEntry[] = []
     for (const g of groups) {
@@ -104,11 +119,11 @@ export default function LivePage(): JSX.Element {
   }, [allChannels])
 
   const merged = useMemo(() => {
-    const kw = keyword.trim().toLowerCase()
+    const kw = debouncedKeyword.trim().toLowerCase()
     const map = new Map<string, MergedChannel>()
     for (const entry of allChannels) {
       const { ch } = entry
-      if (favOnly && !liveFavorites.some((f) => f.url === ch.url)) continue
+      if (favOnly && !favoriteUrlSet.has(ch.url)) continue
       if (currentGroup !== '全部' && (ch.group || '未分组') !== currentGroup) continue
       if (kw && !ch.name.toLowerCase().includes(kw)) continue
       if (!ch.url) continue
@@ -123,11 +138,11 @@ export default function LivePage(): JSX.Element {
       item.entries.push(entry)
     }
     return [...map.values()]
-  }, [allChannels, currentGroup, keyword, favOnly, liveFavorites])
+  }, [allChannels, currentGroup, debouncedKeyword, favOnly, favoriteUrlSet])
 
   const sourcesWithErrors = groups.filter((g) => g.error)
 
-  const isFav = (url: string): boolean => liveFavorites.some((f) => f.url === url)
+  const isFav = (url: string): boolean => favoriteUrlSet.has(url)
 
   /** 收藏/最近观看丢失 nested 标记时，按已知的嵌套源域名兜底 */
   const isNestedSource = (url: string): boolean => /173\.208\.212\.130/i.test(url)
@@ -380,7 +395,7 @@ export default function LivePage(): JSX.Element {
             <>
               {/* LIVE 焦点横幅 */}
               {!favOnly && !keyword && currentGroup === '全部' && merged.length > 0 && (
-                <div className="stream-panel relative mb-4 overflow-hidden border-accent/25 p-4 sm:p-5">
+                <div className="stream-panel relative mb-4 overflow-hidden border-accent/25 p-4 shadow-elevation-1 sm:p-5">
                   <div className="hidden" />
                   <div className="relative flex items-center justify-between gap-4">
                     <div className="min-w-0">
@@ -388,7 +403,7 @@ export default function LivePage(): JSX.Element {
                         <span className="live-dot" />
                         LIVE · 正在直播
                       </span>
-                      <p className="mt-2 truncate text-[20px] font-bold tracking-tight text-white sm:text-[22px]">
+                      <p className="mt-2 truncate text-title font-bold tracking-tight text-white sm:text-headline">
                         {merged[0].name}
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-slate-400">
@@ -410,7 +425,7 @@ export default function LivePage(): JSX.Element {
               {/* 最近观看 / 收藏快捷入口 */}
               {!favOnly && !keyword && recent.length > 0 && currentGroup === '全部' && (
                 <div className="mb-3.5">
-                  <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                  <p className="mb-1.5 flex items-center gap-1.5 text-title font-medium text-slate-400">
                     <Icon name="clock" size={12} className="text-accent-soft" />
                     最近观看
                   </p>
@@ -433,7 +448,7 @@ export default function LivePage(): JSX.Element {
 
               {!favOnly && liveFavorites.length > 0 && !keyword && (
                 <div className="mb-4">
-                  <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                  <p className="mb-1.5 flex items-center gap-1.5 text-title font-medium text-slate-400">
                     <Icon name="star" size={12} className="text-amber-400" />
                     收藏频道
                   </p>
@@ -458,7 +473,7 @@ export default function LivePage(): JSX.Element {
                   return (
                     <div
                       key={item.key}
-                      className="stream-panel group relative flex min-h-[72px] items-center gap-2.5 p-3 transition hover:border-accent/35"
+                      className="stream-panel group relative flex min-h-[72px] items-center gap-2.5 p-3 shadow-elevation-1 transition-all duration-panel ease-cinema hover:border-accent/35 hover:shadow-elevation-2"
                     >
                       <button
                         {...(index === 0 ? { 'data-tv-autofocus': 'true' } : {})}
@@ -470,6 +485,8 @@ export default function LivePage(): JSX.Element {
                             <img
                               src={item.logo}
                               alt=""
+                              loading="lazy"
+                              decoding="async"
                               className="h-full w-full object-contain"
                               referrerPolicy="no-referrer"
                               onError={(e) => {

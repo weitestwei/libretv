@@ -18,6 +18,7 @@ import java.io.InterruptedIOException
 import java.net.InetAddress
 import java.net.Proxy
 import java.net.SocketTimeoutException
+import java.util.LinkedHashMap
 import java.util.WeakHashMap
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
@@ -40,6 +41,39 @@ internal class PolicyCallFactory(
     internal val onOriginChange: ((from: String, to: String) -> Unit)? = null,
     private val nanoTime: () -> Long = System::nanoTime
 ) : Call.Factory {
+    // Positive-only short-TTL cache shared by this factory's calls. It stores raw addresses
+    // only: every hit is re-checked by validateAddresses under the current request's
+    // allowLocal/origin scope before use, and a failed re-check evicts instead of connecting.
+    private data class CachedDns(val addresses: List<InetAddress>, val expiresAtNanos: Long)
+
+    private val dnsCache = object : LinkedHashMap<String, CachedDns>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDns>?): Boolean =
+            size > DNS_CACHE_MAX_ENTRIES
+    }
+
+    private fun cachedAddresses(host: String): List<InetAddress>? {
+        val now = System.nanoTime()
+        synchronized(dnsCache) {
+            val entry = dnsCache[host]
+            if (entry == null) return null
+            if (now - entry.expiresAtNanos >= 0) {
+                dnsCache.remove(host)
+                return null
+            }
+            return entry.addresses
+        }
+    }
+
+    private fun cacheAddresses(host: String, addresses: List<InetAddress>) {
+        if (addresses.isEmpty()) return
+        val expiresAt = System.nanoTime() + DNS_CACHE_TTL_NANOS
+        synchronized(dnsCache) { dnsCache[host] = CachedDns(addresses, expiresAt) }
+    }
+
+    private fun evictCachedAddresses(host: String) {
+        synchronized(dnsCache) { dnsCache.remove(host) }
+    }
+
     private val publicPool = synchronized(publicPools) {
         publicPools.getOrPut(client.connectionPool) { ConnectionPool(16, 5, TimeUnit.MINUTES) }
     }
@@ -106,6 +140,9 @@ internal class PolicyCallFactory(
         @Volatile private var lookup: Future<List<InetAddress>>? = null
         @Volatile private var watch: ScheduledFuture<*>? = null
         @Volatile private var heldGrant: NetworkPolicy.LocalNetworkGrant? = null
+        // Hosts this call already resolved once. Cross-host redirect hops resolve fresh so
+        // origin-change scope changes are never answered from another hop's cache entry.
+        private val resolvedHosts = mutableSetOf<String>()
 
         override fun request(): Request = originalRequest
         override fun timeout(): Timeout = timeout
@@ -186,7 +223,14 @@ internal class PolicyCallFactory(
                     val scoped = heldGrant != null
                     val addresses = resolve(request.url.host)
                     checkActive()
-                    NetworkPolicy.validateAddresses(addresses, allowLocal = scoped)
+                    try {
+                        NetworkPolicy.validateAddresses(addresses, allowLocal = scoped)
+                    } catch (error: NetworkPolicyException) {
+                        // A cached answer is never trusted under a changed scope: evict it and
+                        // fail closed instead of silently re-resolving or connecting to it.
+                        evictIfCached(request.url.host, addresses)
+                        throw error
+                    }
                     request = request.newBuilder()
                         .header("Host", NetworkPolicy.hostHeader(request.url))
                         .tag(NetworkAccess::class.java, NetworkAccess(heldGrant?.origin, heldGrant))
@@ -290,16 +334,36 @@ internal class PolicyCallFactory(
             }
         }
 
+        private fun evictIfCached(host: String, addresses: List<InetAddress>) {
+            synchronized(resolvedHosts) {
+                val servedFromCache = host !in resolvedHosts
+                resolvedHosts += host
+                if (servedFromCache) factory.evictCachedAddresses(host)
+                Unit
+            }
+        }
+
         private fun resolve(host: String): List<InetAddress> {
             NetworkPolicy.literalAddress(host)?.let { return listOf(it) }
             checkActive()
+            val cached = synchronized(resolvedHosts) {
+                if (host in resolvedHosts) null else factory.cachedAddresses(host)
+            }
+            if (cached != null) {
+                checkActive()
+                return cached
+            }
             val future = resolver.submit<List<InetAddress>> { factory.client.dns.lookup(host).toList() }
             synchronized(lock) {
                 lookup = future
                 if (cancelled.get()) future.cancel(true)
             }
             try {
-                return future.get()
+                val resolved = future.get()
+                synchronized(resolvedHosts) { resolvedHosts += host }
+                // Positive results only: failures and empty answers are never cached.
+                if (resolved.isNotEmpty()) factory.cacheAddresses(host, resolved)
+                return resolved
             } catch (error: InterruptedException) {
                 interrupted = true
                 Thread.currentThread().interrupt()
@@ -402,6 +466,8 @@ internal class PolicyCallFactory(
 
     companion object {
         internal val HEADERS_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(12)
+        private val DNS_CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(30)
+        private const val DNS_CACHE_MAX_ENTRIES = 256
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
         private val publicPools = WeakHashMap<ConnectionPool, ConnectionPool>()
         private val resolver = Executors.newFixedThreadPool(8) { task ->

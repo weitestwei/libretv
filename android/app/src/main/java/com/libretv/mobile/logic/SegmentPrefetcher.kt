@@ -33,6 +33,23 @@ class SegmentPrefetcher(
     fun onPlaybackPosition(positionSeconds: Double, started: Boolean = false) {
         disk?.position(positionSeconds, started)
     }
+
+    /**
+     * 暂停刹车显式入口（取代 Double.NaN 哨兵）：双实现语义一致——暂停时停补新分片，
+     * 在途单片不强行 cancel；恢复后由背压清除触发续补。
+     * - 磁盘版转发 ContinuousSegmentPrefetcher.setPaused。
+     * - 内存版置 [paused]：pumpLocked 停起新任务、hint/warmForTime 不再入队补片；aux key/init
+     *   同样停补（与磁盘 pumpLocked 的 paused 早退一致，均为“停补”而非丢弃待办）。
+     */
+    @Volatile private var paused = false
+
+    fun setPaused(paused: Boolean) {
+        this.paused = paused
+        disk?.setPaused(paused)
+        if (!paused) {
+            withLock { cancelActions -> pumpLocked(cancelActions) }
+        }
+    }
     fun cacheProgress(): CacheProgress? = disk?.progress()?.let {
         CacheProgress(it.endSeconds, it.complete, it.spaceLimited)
     }
@@ -233,6 +250,7 @@ class SegmentPrefetcher(
     /** 播放器开始拉第 N 片 → 预取 N+1..N+AHEAD */
     fun hint(url: String, includeCurrent: Boolean = false) {
         disk?.let { it.hint(url); return }
+        if (paused) return
         withLock { cancelActions ->
             val session = findSessionLocked(url, cancelActions) ?: return
             val start = session.index[url] ?: return
@@ -261,6 +279,7 @@ class SegmentPrefetcher(
      */
     fun warmForTime(playlistUrl: String, positionSeconds: Double, ahead: Int = 3): Boolean {
         disk?.let { return it.warm(playlistUrl, positionSeconds) }
+        if (paused) return false
         withLock { cancelActions ->
             invalidateAuthorizationLocked(cancelActions)
             val session = sessions[playlistUrl] ?: return false
@@ -353,7 +372,7 @@ class SegmentPrefetcher(
 
     private fun pumpLocked(cancelActions: MutableList<() -> Unit>) {
         invalidateAuthorizationLocked(cancelActions)
-        if (shutdown) return
+        if (shutdown || paused) return
         while (running.size < maxConcurrent && (auxPending.isNotEmpty() || pending.isNotEmpty())) {
             // key/init 优先：它们是首帧解密/初始化的前置依赖。
             val url: String

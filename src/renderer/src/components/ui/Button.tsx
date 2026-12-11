@@ -14,11 +14,14 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-white hover:bg-accent-deep',
-  secondary: 'bg-white/[0.06] text-slate-200 ring-1 ring-white/[0.11] hover:bg-white/[0.11] hover:text-white',
+  primary:
+    'bg-gradient-to-b from-accent-soft via-accent to-accent-deep text-white shadow-elevation-1 hover:brightness-110',
+  secondary:
+    'bg-surface-raised text-slate-200 ring-1 ring-white/[0.11] shadow-elevation-1 hover:bg-white/[0.11] hover:text-white',
   ghost: 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-100',
   danger: 'bg-red-500/15 text-red-300 ring-1 ring-red-500/30 hover:bg-red-500/25 hover:text-red-200',
-  soft: 'bg-accent/15 text-accent-soft ring-1 ring-accent/25 hover:bg-accent/25 hover:text-white'
+  // hover 不写 text-white：global.css 对 .ui-button[class*='bg-accent/'] 已锁定 accent-soft 字色
+  soft: 'bg-accent/[0.12] text-accent-soft ring-1 ring-accent/25 hover:bg-accent/[0.2]'
 }
 
 const sizes: Record<ButtonSize, string> = {

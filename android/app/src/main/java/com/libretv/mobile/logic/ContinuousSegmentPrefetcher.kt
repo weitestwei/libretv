@@ -5,6 +5,12 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+/**
+ * 预取窗口（秒）：只补到距当前播放位置 600 秒（10 分钟内容时长）内的分片，超出不补；seek 后窗口跟随新位置。
+ * 来源：双端统一的刹车/窗口语义（任务约定值）；与桌面 prefetch.ts 的 PREFETCH_WINDOW_SECONDS 一致。
+ */
+private const val PREFETCH_WINDOW_SECONDS = 600.0
+
 /** Disk-mode scheduler. Background work is bounded; an existing HTTP body is promoted, never restarted. */
 internal class ContinuousSegmentPrefetcher(
     private val cache: VideoSegmentCache,
@@ -64,6 +70,8 @@ internal class ContinuousSegmentPrefetcher(
     private var positionSeconds = 0.0
     @Volatile private var generation = 0L
     @Volatile private var closed = false
+    /** 刹车标记：true 时 pumpLocked 不再补位（在途单片允许完成，不强行 cancel），恢复播放自动续补。 */
+    @Volatile private var paused = false
     private var unsupported = false
     private var spaceBlockedIndex: Int? = null
     private val executor = Executors.newFixedThreadPool(maxConcurrent + 2) { runnable ->
@@ -176,12 +184,31 @@ internal class ContinuousSegmentPrefetcher(
         true
     }
 
-    /** Once started, pausing the player deliberately does not pause the downloader. */
+    /**
+     * 暂停刹车开关：true 时 pumpLocked 不再补位新分片（在途单片允许完成，不强行 cancel）；
+     * false 后若已启动过连续预取则立即由 pumpLocked 续补。
+     */
+    fun setPaused(paused: Boolean) = withLock { cancellations ->
+        invalidateLocked(cancellations)
+        if (closed || unsupported) return@withLock
+        this.paused = paused
+        if (!paused) pumpLocked(cancellations)
+    }
+
+    /**
+     * 进度上报：暂停信号已改走显式 setPaused(paused)（门面 SegmentPrefetcher.setPaused），
+     * 本方法不再用 NaN 哨兵承载暂停；started=true 表示正在播放，顺带解除刹车。
+     * 正常推进不再像旧语义那样“暂停也不暂停下载器”。
+     */
     fun position(seconds: Double, started: Boolean = false) = withLock { cancellations ->
         invalidateLocked(cancellations)
-        if (closed || unsupported || !seconds.isFinite()) return@withLock
+        if (closed || unsupported) return@withLock
+        if (!seconds.isFinite()) return@withLock
         positionSeconds = seconds.coerceAtLeast(0.0)
-        if (started) playbackStarted = true
+        if (started) {
+            playbackStarted = true
+            paused = false
+        }
         active?.let { session ->
             session.positionIndex = session.indexAt(positionSeconds)
             reclaimPlayedLocked(session)
@@ -289,7 +316,7 @@ internal class ContinuousSegmentPrefetcher(
                     }?.index ?: Int.MAX_VALUE - 1
             }
         }.drop(maxConcurrent).forEach { cancelLocked(it, cancellations) }
-        if (!playbackStarted) return
+        if (!playbackStarted || paused) return
         // Aborting a partial frees its own bytes. That alone is not new capacity for retrying the
         // same oversized resource: wait until playback advances and played files can be reclaimed.
         if (spaceBlockedIndex == session.positionIndex) return
@@ -305,7 +332,9 @@ internal class ContinuousSegmentPrefetcher(
             }
             var next = priority.firstOrNull { eligible(it) }
             if (next == null) {
+                // 窗口限制：只补距当前播放位置 PREFETCH_WINDOW_SECONDS 内的分片（按 durations 累计，starts 表）。
                 for (index in session.positionIndex..session.urls.lastIndex) {
+                    if (session.starts[index] - positionSeconds > PREFETCH_WINDOW_SECONDS) break
                     next = (session.dependencies[index] + session.urls[index]).firstOrNull { eligible(it) }
                     if (next != null) break
                 }
@@ -353,7 +382,8 @@ internal class ContinuousSegmentPrefetcher(
                             val attempts = (failures[key]?.attempts ?: 0) + 1
                             val delay = retryBaseMs * (1L shl (attempts - 1).coerceAtMost(3))
                             failures[key] = Failure(attempts, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(delay), error!!)
-                            if (attempts < maxAttempts) retryExecutor.schedule({
+                            // paused 时不排重试；失败上限仍走 maxAttempts，恢复播放后由下一次 position/pump 续补。
+                            if (attempts < maxAttempts && !paused) retryExecutor.schedule({
                                 withLock { retryCancellations -> pumpLocked(retryCancellations) }
                             }, delay, TimeUnit.MILLISECONDS)
                         } else if (error == null) failures.remove(key)

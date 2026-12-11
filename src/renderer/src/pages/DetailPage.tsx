@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type {
   AggregatedItem,
@@ -259,6 +259,42 @@ export default function DetailPage(): JSX.Element {
     nav(`/detail/${item.sourceId}/${item.vod.vod_id}`)
   }
 
+  // 相关推荐 PosterCard 回调稳定化（与 HomePage clickForItem 同模式）：按 sourceId+vodId
+  // 组合键缓存闭包，点击时经 ref 取该键对应的最新 item 再跳转——导航目标不变，
+  // aggregate key 变化也不会打开旧对象；related 变化时清理已离场的缓存键防累积。
+  const relatedClickCache = useRef(new Map<string, () => void>())
+  const relatedByKeyRef = useRef(new Map<string, AggregatedItem>())
+  const openRelatedRef = useRef<(item: AggregatedItem) => void>(() => undefined)
+  openRelatedRef.current = (item) => {
+    const first = item.sources[0]
+    if (first) nav(`/detail/${first.sourceId}/${first.vod.vod_id}`)
+  }
+  const clickForRelated = (item: AggregatedItem): (() => void) => {
+    const first = item.sources[0]
+    const cacheKey = first ? `${first.sourceId}:${first.vod.vod_id}` : item.key
+    const cache = relatedClickCache.current
+    let fn = cache.get(cacheKey)
+    if (!fn) {
+      fn = () => {
+        const current = relatedByKeyRef.current.get(cacheKey)
+        if (current) openRelatedRef.current(current)
+      }
+      cache.set(cacheKey, fn)
+    }
+    return fn
+  }
+  useEffect(() => {
+    const byKey = new Map<string, AggregatedItem>()
+    for (const it of related) {
+      const first = it.sources[0]
+      byKey.set(first ? `${first.sourceId}:${first.vod.vod_id}` : it.key, it)
+    }
+    relatedByKeyRef.current = byKey
+    for (const key of relatedClickCache.current.keys()) {
+      if (!byKey.has(key)) relatedClickCache.current.delete(key)
+    }
+  }, [related])
+
   if (loading) {
     return (
       <div className="stream-page">
@@ -293,7 +329,7 @@ export default function DetailPage(): JSX.Element {
     <div className="stream-page relative">
       {vod.vod_pic && (
         <div className="detail-backdrop" aria-hidden="true">
-          <img src={String(vod.vod_pic)} alt="" referrerPolicy="no-referrer" />
+          <img src={String(vod.vod_pic)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
         </div>
       )}
       <div className="relative mb-5 flex items-center gap-1.5">
@@ -318,7 +354,7 @@ export default function DetailPage(): JSX.Element {
           />
           <div className="detail-info min-w-0">
             <p className="stream-kicker mb-1">影片详情</p>
-            <h1 className="max-w-4xl text-[25px] font-bold leading-tight text-white sm:text-[36px]">
+            <h1 className="max-w-4xl text-headline text-white sm:text-display">
               {vod.vod_name}
             </h1>
             <div className="detail-meta mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
@@ -374,7 +410,7 @@ export default function DetailPage(): JSX.Element {
               <div className="mt-3">
                 <p
                   className={cx(
-                    'text-[13px] leading-relaxed text-slate-400',
+                    'text-body text-slate-400',
                     !expanded && 'line-clamp-3'
                   )}
                 >
@@ -513,7 +549,7 @@ export default function DetailPage(): JSX.Element {
                         setEpFilter('')
                       }}
                       className={cx(
-                        'group relative min-h-10 overflow-hidden border-b px-2 py-2 text-left transition',
+                        'group relative min-h-10 overflow-hidden border-b px-2 py-2 text-left shadow-elevation-1 transition-all duration-panel ease-cinema hover:shadow-elevation-2',
                         active
                           ? 'border-accent bg-accent/[0.08]'
                           : 'border-white/[0.1] hover:border-white/[0.25] hover:bg-white/[0.025]'
@@ -586,7 +622,7 @@ export default function DetailPage(): JSX.Element {
                     className={cx(
                       'group flex min-h-10 min-w-0 items-center gap-1.5 bg-[#141516] px-2 py-2 text-left transition sm:px-2.5',
                       isCurrent
-                        ? 'bg-accent/[0.16] text-accent-soft'
+                        ? 'bg-accent/[0.16] text-accent-soft ring-1 ring-inset ring-accent/50'
                         : 'text-slate-200 hover:bg-[#202122] hover:text-white'
                     )}
                   >
@@ -631,10 +667,7 @@ export default function DetailPage(): JSX.Element {
                       meta={[item.year, item.typeName].filter(Boolean).join(' · ')}
                       remarks={item.remarks}
                       badge={item.sources.length > 1 ? `${item.sources.length} 源` : undefined}
-                      onClick={() => {
-                        const first = item.sources[0]
-                        if (first) nav(`/detail/${first.sourceId}/${first.vod.vod_id}`)
-                      }}
+                      onClick={clickForRelated(item)}
                     />
                   </div>
                 ))}

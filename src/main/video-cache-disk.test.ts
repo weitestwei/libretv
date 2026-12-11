@@ -113,6 +113,8 @@ describe('VideoCacheDisk', () => {
     const first = await disk.begin(disk.key('session', 'reserved'), undefined, 8)
     await expect(disk.begin(disk.key('session', 'parallel'), undefined, 8)).rejects.toBeInstanceOf(VideoCacheLimitedError)
     free = 105
+    // 空间查询节流后窗口内复用缓存值（110）放行 append；窗口过期后必须按新值 105 拒绝。
+    await new Promise<void>((resolve) => setTimeout(resolve, 1100))
     await expect(first.append(Buffer.from('12345678'))).rejects.toBeInstanceOf(VideoCacheLimitedError)
     await first.abort()
   })

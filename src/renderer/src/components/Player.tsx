@@ -17,8 +17,10 @@ export interface PlayerProps {
   title?: string
   /** 上次播放位置（秒） */
   startAt?: number
-  /** 是否直播模式（禁用进度记忆，自动低延迟） */
+  /** 是否直播模式（禁用进度记忆，自动低延迟）；实例建成后不可变，切集不改它 */
   live?: boolean
+  /** 换源请求计数：递增即对当前实例做一次轻量换源（不重建播放器）；初值 0 不触发 */
+  switchToken?: number
   /** 播放进度回调（节流后大约每 5 秒一次 + 暂停/结束时；force 用于隐私模式立即落盘） */
   onProgress?: (position: number, duration: number, force?: boolean) => void
   /** Reload current details and resolve a fresh short-lived URL after a fatal error. */
@@ -84,7 +86,7 @@ function playM3u8(
   art: Artplayer,
   live = false,
   onState?: (state: MediaState) => void,
-  onRefresh?: () => void,
+  onRefresh?: (() => void) | null,
   onManifest?: (hls: Hls) => void
 ): void {
   destroyExtra(art)
@@ -171,8 +173,14 @@ function playM3u8(
             break
           }
           // 网络错误（含 404 分片）：有限次重试加载，避免无限循环
+          // 网络错误（含 404 分片）：有限次重试加载；活实例超限改走地址刷新（手动恢复路径同样给一次机会）
           if (++networkRecoveries <= 3) {
             hls.startLoad()
+          } else if (onRefresh) {
+            hls.destroy()
+            hlsStore.delete(art)
+            onState?.('error')
+            onRefresh()
           } else {
             hls.destroy()
             hlsStore.delete(art)
@@ -256,6 +264,7 @@ export default function Player({
   title,
   startAt = 0,
   live = false,
+  switchToken = 0,
   onProgress,
   onRefresh,
   onEnded,
@@ -277,22 +286,61 @@ export default function Player({
   fitRef.current = fit
   /** 已预热过的 seek 位置，避免拖动过程中重复发 IPC */
   const lastWarmRef = useRef(0)
+  const mediaUrlRef = useRef(mediaUrl)
+  mediaUrlRef.current = mediaUrl
+  const callbacksRef = useRef({
+    setMediaState,
+    setCacheStatus,
+    setShowUpNext,
+    showUpNext: false
+  })
+  callbacksRef.current.showUpNext = showUpNext
+  /** 实例内跨换源共享的状态：恢复位置待应用、刷新防重、缓存客户端与看门狗代际 */
+  const sessionRef = useRef<{
+    resumePending: boolean
+    startAt: number
+    refreshRequested: boolean
+    cacheClient: ReturnType<typeof createPlaybackCacheClient> | null
+    cacheUrl: string
+    generation: number
+    lastVodTime: number
+    lastVodAdvance: number
+    vodStableSince: number
+    vodStallAttempts: number
+    ensureCacheClient?: (sourceUrl: string) => void
+    restartPlayback?: () => void
+  }>({
+    resumePending: false,
+    startAt: 0,
+    refreshRequested: false,
+    cacheClient: null,
+    cacheUrl: '',
+    generation: 0,
+    lastVodTime: 0,
+    lastVodAdvance: Date.now(),
+    vodStableSince: 0,
+    vodStallAttempts: 0
+  })
 
   // 回调引用，避免重建播放器
   const cbRef = useRef({ onProgress, onRefresh, onEnded, onNext, hasNext, nextTitle })
   cbRef.current = { onProgress, onRefresh, onEnded, onNext, hasNext, nextTitle }
 
+  // 实例只建一次：url/mediaUrl/startAt 变化一律走下方的换源 effect，不再整实例重建。
   useEffect(() => {
     if (!containerRef.current) return
     let disposed = false
     startedRef.current = false
     setMediaState('loading')
     const updateState = (state: MediaState): void => {
-      if (!disposed) setMediaState(state)
+      if (!disposed) callbacksRef.current.setMediaState(state)
     }
 
     const type = mediaTypeOf(url)
-    let resumePending = !live && startAt > 3
+    const session = sessionRef.current
+    session.resumePending = !live && startAt > 3
+    session.startAt = startAt
+    session.refreshRequested = false
     const trackSettingsAdded = new Set<string>()
     const upsertTrackSetting = (name: string, setting: Parameters<Artplayer['setting']['add']>[0]): void => {
       if (disposed) return
@@ -313,7 +361,7 @@ export default function Player({
       return '未知清晰度'
     }
     const syncHlsSettings = (hls: Hls): void => {
-      if (disposed || live) return
+      if (disposed || live || hlsStore.get(art) !== hls) return
       const levels = hls.levels ?? []
       if (levels.length > 1) {
         const current = hls.currentLevel
@@ -411,7 +459,7 @@ export default function Player({
       type,
       customType: {
         m3u8: (video, source, instance) => playM3u8(video, source, instance, live, updateState,
-          cbRef.current.onRefresh ? () => requestRefresh(true) : undefined,
+          () => requestRefresh(true),
           (hls) => {
             if (disposed) return
             hls.on(Hls.Events.MANIFEST_PARSED, () => syncHlsSettings(hls))
@@ -446,22 +494,29 @@ export default function Player({
     })
 
     artRef.current = art
-    let refreshRequested = false
     const requestRefresh = (automatic: boolean): void => {
-      if (disposed || live || refreshRequested || !cbRef.current.onRefresh) return
-      refreshRequested = true
-      const position = resumePending ? startAt : art.currentTime
+      const current = sessionRef.current
+      if (disposed || live || current.refreshRequested || !cbRef.current.onRefresh) return
+      current.refreshRequested = true
+      const position = current.resumePending ? current.startAt : art.currentTime
       cbRef.current.onRefresh(position, art.duration, automatic)
     }
-    setCacheStatus(null)
-    const cacheClient = !live && type === 'm3u8'
-      ? createPlaybackCacheClient(
-          window.libretv.vod, url, startAt,
-          () => resumePending ? startAt : art.currentTime,
-          (status) => { if (!disposed) setCacheStatus(status) }
-        )
-      : undefined
-    const cacheTimer = cacheClient ? window.setInterval(() => { void cacheClient.update() }, 2000) : 0
+    callbacksRef.current.setCacheStatus(null)
+    const ensureCacheClient = (sourceUrl: string): void => {
+      if (live || mediaTypeOf(sourceUrl) !== 'm3u8') return
+      if (session.cacheClient && session.cacheUrl === sourceUrl) return
+      session.cacheClient?.close()
+      session.cacheClient = createPlaybackCacheClient(
+        window.libretv.vod, sourceUrl, session.startAt,
+        () => session.resumePending ? session.startAt : art.currentTime,
+        (status) => { if (!disposed) callbacksRef.current.setCacheStatus(status) }
+      )
+      session.cacheUrl = sourceUrl
+    }
+    if (!live && type === 'm3u8') ensureCacheClient(url)
+    const cacheTimer = window.setInterval(() => {
+      if (!disposed) void session.cacheClient?.update()
+    }, 2000)
 
     const applyFit = (value: VideoFit): void => {
       try {
@@ -589,14 +644,14 @@ export default function Player({
       if (disposed) return
       applyFit(fitRef.current)
       updateState('ready')
-      if (!live && startAt > 3) {
+      if (!live && session.startAt > 3) {
         try {
-          art.currentTime = startAt
+          art.currentTime = session.startAt
         } catch {
           /* ignore */
         }
       }
-      resumePending = false
+      session.resumePending = false
       if (!live && rate !== 1) {
         try {
           art.playbackRate = rate
@@ -679,40 +734,38 @@ export default function Player({
         }, 2500)
       : 0
 
-    let lastVodTime = 0
-    let lastVodAdvance = Date.now()
-    let vodStableSince = 0
-    let vodStallAttempts = 0
-    const vodWatchdog = !live && type === 'm3u8' ? window.setInterval(() => {
+    session.vodStallAttempts = 0
+    session.lastVodAdvance = Date.now()
+    const vodWatchdog = !live ? window.setInterval(() => {
       if (disposed || art.isDestroy || art.video.paused || art.video.ended || art.video.seeking) {
-        lastVodAdvance = Date.now()
-        vodStableSince = 0
+        session.lastVodAdvance = Date.now()
+        session.vodStableSince = 0
         return
       }
       const now = Date.now()
       const current = art.currentTime
-      if (current > lastVodTime + 0.25) {
-        if (current - lastVodTime < 5) vodStableSince ||= now
-        else vodStableSince = 0
-        if (vodStableSince && now - vodStableSince >= 15000) vodStallAttempts = 0
-        lastVodTime = current
-        lastVodAdvance = now
+      if (current > session.lastVodTime + 0.25) {
+        if (current - session.lastVodTime < 5) session.vodStableSince ||= now
+        else session.vodStableSince = 0
+        if (session.vodStableSince && now - session.vodStableSince >= 15000) session.vodStallAttempts = 0
+        session.lastVodTime = current
+        session.lastVodAdvance = now
         return
       }
-      if (now - lastVodAdvance < 15000) return
+      if (now - session.lastVodAdvance < 15000) return
       const hls = hlsStore.get(art)
-      if (hls && vodStallAttempts < 2) {
-        vodStallAttempts += 1
+      if (hls && session.vodStallAttempts < 2) {
+        session.vodStallAttempts += 1
         // 恢复分片加载而不重建视频元素，保留进度和已缓存内容。
         hls.startLoad(current)
-        art.notice.show = `网络波动，正在继续加载（${vodStallAttempts}/2）…`
-      } else if (vodStallAttempts === 2) {
-        vodStallAttempts += 1
+        art.notice.show = `网络波动，正在继续加载（${session.vodStallAttempts}/2）…`
+      } else if (session.vodStallAttempts === 2) {
+        session.vodStallAttempts += 1
         art.notice.show = '源站持续响应缓慢，可暂停等待缓存或切换线路'
         requestRefresh(true)
       }
-      vodStableSince = 0
-      lastVodAdvance = now
+      session.vodStableSince = 0
+      session.lastVodAdvance = now
     }, 2500) : 0
 
     // 每 5 秒保存一次进度
@@ -724,9 +777,9 @@ export default function Player({
       if (!startedRef.current && art.currentTime > 0.5) startedRef.current = true
       if (!live && cbRef.current.hasNext && cbRef.current.nextTitle && art.duration > 0) {
         const remaining = art.duration - art.currentTime
-        setShowUpNext(remaining > 0 && remaining <= 15)
-      } else if (showUpNext) {
-        setShowUpNext(false)
+        callbacksRef.current.setShowUpNext(remaining > 0 && remaining <= 15)
+      } else if (callbacksRef.current.showUpNext) {
+        callbacksRef.current.setShowUpNext(false)
       }
     })
 
@@ -734,22 +787,23 @@ export default function Player({
     // ArtPlayer 的内置进度条会在拖动时修改 video.currentTime，这里用 seeking 事件兜底，
     // 同时节流，避免快速拖动时刷出大量 IPC。
     const warmSeek = (position: number): void => {
-      if (disposed || live || !mediaUrl) return
+      const currentMediaUrl = mediaUrlRef.current
+      if (disposed || live || !currentMediaUrl) return
       if (!Number.isFinite(position) || position < 5) return
       // 1.5 秒内的重复请求没有意义（源站一旦开始下载就会持续）
       if (Math.abs(position - lastWarmRef.current) < 1.5) return
       lastWarmRef.current = position
-      void window.libretv.vod.warmSeek({ mediaUrl, position }).catch(() => undefined)
+      void window.libretv.vod.warmSeek({ mediaUrl: currentMediaUrl, position }).catch(() => undefined)
     }
     art.on('video:seeking', () => {
       try {
-        lastVodTime = art.video.currentTime
-        lastVodAdvance = Date.now()
-        vodStableSince = 0
-        void cacheClient?.update()
+        session.lastVodTime = art.video.currentTime
+        session.lastVodAdvance = Date.now()
+        session.vodStableSince = 0
+        void session.cacheClient?.update()
         warmSeek(art.video.currentTime)
         if (!live && cbRef.current.hasNext && cbRef.current.nextTitle && art.duration > 0) {
-          setShowUpNext(art.duration - art.currentTime <= 15)
+          callbacksRef.current.setShowUpNext(art.duration - art.currentTime <= 15)
         }
       } catch {
         /* ignore */
@@ -769,17 +823,25 @@ export default function Player({
 
     art.on('video:waiting', () => updateState('buffering'))
     art.on('video:stalled', () => updateState('buffering'))
-    art.on('video:playing', () => updateState('ready'))
+    art.on('video:playing', () => {
+      updateState('ready')
+      // 刹车：恢复播放即解除暂停标记，同一 update 通道把 paused=false 送到主进程预取器。
+      void session.cacheClient?.update(false)
+    })
     art.on('video:canplay', () => updateState('ready'))
     art.on('video:error', () => {
       updateState('error')
       requestRefresh(true)
     })
     // 暂停/结束时强制落盘，保证隐私模式进入瞬间的位置准确
-    art.on('video:pause', () => report(true))
+    art.on('video:pause', () => {
+      report(true)
+      // 刹车：暂停时通知缓存客户端同步暂停状态（paused=true），主进程预取器据此停止补位。
+      void session.cacheClient?.update(true)
+    })
     art.on('video:ended', () => {
       if (disposed) return
-      setShowUpNext(false)
+      callbacksRef.current.setShowUpNext(false)
       if (live) {
         // 直播列表窗口播到末尾不是“播完”，回到直播边缘继续
         goLive()
@@ -803,8 +865,10 @@ export default function Player({
       if (disposed) return
       disposed = true
       window.clearInterval(timer)
-      if (cacheTimer) window.clearInterval(cacheTimer)
-      cacheClient?.close()
+      window.clearInterval(cacheTimer)
+      session.cacheClient?.close()
+      session.cacheClient = null
+      session.cacheUrl = ''
       if (vodWatchdog) window.clearInterval(vodWatchdog)
       if (liveWatchdog) window.clearInterval(liveWatchdog)
       unregisterControls()
@@ -813,6 +877,32 @@ export default function Player({
       if (artRef.current === art) artRef.current = null
     }
     art.on('destroy', dispose)
+    session.ensureCacheClient = ensureCacheClient
+    session.restartPlayback = () => {
+      if (disposed || art.isDestroy) return
+      const target = session.resumePending && session.startAt > 3 ? session.startAt : null
+      if (target !== null) {
+        session.resumePending = false
+        try {
+          art.currentTime = target
+        } catch {
+          /* ignore */
+        }
+      }
+      if (!live) {
+        try {
+          if (rate !== 1) art.playbackRate = rate
+          else if (art.video.playbackRate !== 1) art.playbackRate = 1
+        } catch {
+          /* ignore */
+        }
+      }
+      startedRef.current = false
+      session.lastVodTime = 0
+      session.vodStableSince = 0
+      session.lastVodAdvance = Date.now()
+      void Promise.resolve(art.play()).catch(() => undefined)
+    }
 
     return () => {
       dispose()
@@ -822,8 +912,9 @@ export default function Player({
         /* ignore */
       }
     }
+    // 实例只建一次；url/mediaUrl/startAt 变化走下方换源 effect。live/rate 在实例内固定（PlayerPage 恒为点播）。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, mediaUrl, live])
+  }, [])
 
   // 画面比例切换不重建播放器，只改 video 的 object-fit
   useEffect(() => {
@@ -837,6 +928,67 @@ export default function Player({
       /* ignore */
     }
   }, [fit])
+
+  // 换源：切集（url 变化）或恢复（switchToken 递增）时对现有实例做轻量切换，
+  // 不整实例重建（音量/倍速/全屏/锁屏随实例保留；startAt 只在换集时应用一次）。
+  const appliedUrlRef = useRef(url)
+  const appliedTokenRef = useRef(switchToken)
+  const firstRenderRef = useRef(true)
+  useEffect(() => {
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false
+      appliedUrlRef.current = url
+      appliedTokenRef.current = switchToken
+      return
+    }
+    const session = sessionRef.current
+    const tokenChanged = switchToken !== appliedTokenRef.current
+    const urlChanged = url !== appliedUrlRef.current
+    appliedTokenRef.current = switchToken
+    if (!urlChanged && !tokenChanged) return
+    // startAt 只在换集（url 变化）时应用一次；同地址恢复不重复 seek（位置由 PlayerPage 保留决策）。
+    if (urlChanged) session.resumePending = !live && startAt > 3
+    session.startAt = startAt
+    session.refreshRequested = false
+    session.generation += 1
+    appliedUrlRef.current = url
+    const art = artRef.current
+    if (!art || art.isDestroy) return
+    if (tokenChanged && !urlChanged) {
+      // 同地址恢复：仅原位重载当前源（有 hls 实例走 startLoad，无实例换入同一 url 即重新拉取）。
+      const hls = hlsStore.get(art)
+      callbacksRef.current.setMediaState('loading')
+      startedRef.current = false
+      if (hls) {
+        try {
+          hls.startLoad()
+          session.restartPlayback?.()
+          return
+        } catch {
+          /* 落入下方同地址 switchUrl */
+        }
+      }
+      void art.switchUrl(url).catch(() => undefined)
+      return
+    }
+    // url 变化：清旧实例的轨道设置项（新清单解析后由 syncHlsSettings 按新源重建）
+    for (const settingName of ['quality', 'audio-track', 'subtitle-track']) {
+      try {
+        art.setting.remove(settingName)
+      } catch {
+        /* ignore */
+      }
+    }
+    callbacksRef.current.setMediaState('loading')
+    startedRef.current = false
+    session.ensureCacheClient?.(url)
+    // FLV 直播经 art.url setter 走既有 playFlv 重连路径（销毁旧会话并新建）；
+    // HLS/普通 url 走 switchUrl → url setter → customType，旧实例由 destroyExtra 回收。
+    void art.switchUrl(url).then(() => {
+      if (art.isDestroy) return
+      session.restartPlayback?.()
+    }).catch(() => undefined)
+  }, [url, mediaUrl, live, startAt, switchToken])
 
   return (
     <div className={cx('relative', className)}>

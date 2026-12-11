@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { AggregatedItem, HomeResponse } from '@shared/types'
 import Poster from '../components/Poster'
@@ -168,12 +168,47 @@ export default function HomePage(): JSX.Element {
     return out
   }, [home, history])
 
-  const openItem = (item: AggregatedItem): void => {
-    if (item.sources.length > 1) setPick(item)
-    else {
-      const s = item.sources[0]
-      if (s) nav(`/detail/${s.sourceId}/${s.vod.vod_id}`)
+  const openItem = useCallback(
+    (item: AggregatedItem): void => {
+      if (item.sources.length > 1) setPick(item)
+      else {
+        const s = item.sources[0]
+        if (s) nav(`/detail/${s.sourceId}/${s.vod.vod_id}`)
+      }
+    },
+    [nav]
+  )
+
+  // 按 key 缓存的稳定点击回调：使已 memo 化的 PosterCard 跨重渲染命中浅比较。
+  // 同 key 跨行（猜你喜欢 rec-* 与货架行）共用同一闭包；收藏卡用 fav:key 独立缓存，
+  // 避免与聚合卡撞键。闭包只捕获 key，点击时经 ref 取最新 item/收藏项，与旧内联语义一致。
+  const itemClickCache = useRef(new Map<string, () => void>())
+  const openByKeyRef = useRef<(key: string) => void>(() => undefined)
+  openByKeyRef.current = (key) => {
+    const item =
+      recommendations.find((it) => it.key === key) ??
+      home?.rows.flatMap((r) => r.items).find((it) => it.key === key)
+    if (item) openItem(item)
+  }
+  const clickForItem = (item: AggregatedItem): (() => void) => {
+    const cache = itemClickCache.current
+    let fn = cache.get(item.key)
+    if (!fn) {
+      const key = item.key
+      fn = () => openByKeyRef.current(key)
+      cache.set(key, fn)
     }
+    return fn
+  }
+  const clickForFavorite = (favKey: string, sourceId: string, vodId: string): (() => void) => {
+    const cacheKey = `fav:${favKey}`
+    const cache = itemClickCache.current
+    let fn = cache.get(cacheKey)
+    if (!fn) {
+      fn = () => nav(`/detail/${sourceId}/${vodId}`)
+      cache.set(cacheKey, fn)
+    }
+    return fn
   }
 
   const openHero = (): void => {
@@ -229,7 +264,7 @@ export default function HomePage(): JSX.Element {
           <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0">
               <p className="stream-kicker mb-2">LIBRETV · 今日片单</p>
-              <h1 className="stream-page-heading">{greeting()}，挑一部好看的</h1>
+              <h1 className="stream-page-heading text-[23px] sm:!text-headline">{greeting()}，挑一部好看的</h1>
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <p className="hidden text-[12px] text-text-tertiary sm:block">
@@ -253,7 +288,7 @@ export default function HomePage(): JSX.Element {
                   if (item.cat) nav(`/discover?cat=${item.cat}`)
                 }}
                 className={cx(
-                  'inline-flex min-h-10 items-center gap-2 border-b-2 px-0.5 text-[12px] transition-colors',
+                  'inline-flex min-h-10 items-center gap-2 border-b-2 px-0.5 text-[12px] transition-all duration-control ease-cinema',
                   index === 0
                     ? 'border-accent font-semibold text-text-primary'
                     : 'border-transparent text-text-tertiary hover:text-text-primary'
@@ -293,10 +328,10 @@ export default function HomePage(): JSX.Element {
       ) : (
         <>
           {hero && (
-            <section className="stream-hero">
+            <section className="stream-hero !animate-poster-in">
               {hero.pic && (
                 <div className="stream-hero-media" aria-hidden="true">
-                  <img src={hero.pic} alt="" referrerPolicy="no-referrer" />
+                  <img src={hero.pic} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                 </div>
               )}
               <div className="stream-hero-copy flex min-w-0 flex-col items-start">
@@ -306,14 +341,14 @@ export default function HomePage(): JSX.Element {
                 {hero.remarks && (
                   <p className="mt-3 max-w-full break-words text-[12px] font-medium text-accent-soft">{hero.remarks}</p>
                 )}
-                <h2 className="mt-2 max-w-full break-words text-[25px] font-semibold leading-[1.14] text-text-primary sm:text-[36px]">
+                <h2 className="mt-2 max-w-full break-words text-headline font-semibold leading-[1.14] text-text-primary sm:text-display sm:leading-[1.05]">
                   {hero.name}
                 </h2>
-                <p className="mt-3 max-w-full break-words text-[12px] leading-5 text-text-tertiary">
+                <p className="mt-3 max-w-full break-words text-caption text-text-tertiary">
                   {[hero.year, hero.typeName, heroSource?.sourceName].filter(Boolean).join(' · ')}
                   {hero.sources.length > 0 ? ` · ${hero.sources.length} 个播放来源` : ''}
                 </p>
-                <p className="mt-3 max-w-xl break-words text-[13px] leading-6 text-text-secondary [overflow-wrap:anywhere] line-clamp-4">
+                <p className="mt-3 max-w-xl break-words text-body text-text-secondary [overflow-wrap:anywhere] line-clamp-4">
                   {heroDescription}
                 </p>
 
@@ -393,12 +428,13 @@ export default function HomePage(): JSX.Element {
           )}
 
           {continuable.length > 0 && (
-            <section className="stream-shelf">
+            <section className="stream-shelf animate-poster-in" style={{ animationDelay: '40ms' }}>
               <SectionHeader
                 title="继续观看"
                 icon="clock"
                 subtitle="从上次停下的位置接着看"
                 onMore={() => nav('/history')}
+                className="[&_.stream-shelf-title]:text-title"
               />
               <div className="h-scroll">
                 {continuable.map((h) => {
@@ -411,7 +447,7 @@ export default function HomePage(): JSX.Element {
                       onClick={() => {
                         nav(`/watch/${h.sourceId}/${h.vodId}?${playbackSearchParams(h, rememberProgress)}`)
                       }}
-                      className="continue-card group flex w-[248px] shrink-0 items-stretch gap-3 border border-white/[0.09] bg-white/[0.025] p-3 text-left transition hover:border-accent/40 hover:bg-white/[0.045] sm:w-[280px]"
+                      className="continue-card group flex w-[248px] shrink-0 items-stretch gap-3 border border-white/[0.09] bg-white/[0.025] p-3 text-left shadow-elevation-1 transition-all duration-panel ease-cinema hover:border-accent/40 hover:bg-white/[0.045] hover:shadow-elevation-2 sm:w-[280px]"
                     >
                       <span className="relative block aspect-[2/3] w-[72px] shrink-0 overflow-hidden bg-ink-850">
                         <Poster src={h.pic} alt={h.title} className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]" />
@@ -425,7 +461,7 @@ export default function HomePage(): JSX.Element {
                         )}
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col py-0.5">
-                        <span className="line-clamp-2 break-words text-[13px] font-semibold leading-5 text-text-primary group-hover:text-accent-soft">
+                        <span className="line-clamp-2 break-words text-body font-semibold leading-5 text-text-primary group-hover:text-accent-soft">
                           {h.title}
                         </span>
                         <span className="mt-1 truncate text-[11px] text-text-tertiary">
@@ -449,11 +485,12 @@ export default function HomePage(): JSX.Element {
           )}
 
           {recommendations.length > 0 && (
-            <section className="stream-shelf">
+            <section className="stream-shelf animate-poster-in" style={{ animationDelay: '80ms' }}>
               <SectionHeader
                 title="猜你喜欢"
                 icon="sparkles"
                 subtitle="根据本机观看记录排序"
+                className="[&_.stream-shelf-title]:text-title"
               />
               <div className="poster-grid mobile-grid">
                 {recommendations.map((item) => (
@@ -465,7 +502,7 @@ export default function HomePage(): JSX.Element {
                     remarks={item.remarks}
                     sourceCount={item.sources.length}
                     sourceLabel={item.sources[0]?.sourceName}
-                    onClick={() => openItem(item)}
+                    onClick={clickForItem(item)}
                   />
                 ))}
               </div>
@@ -474,12 +511,17 @@ export default function HomePage(): JSX.Element {
 
           {home?.rows.map((row, rowIndex) =>
             row.items.length === 0 ? null : (
-              <section key={row.key} className="stream-shelf">
+              <section
+                key={row.key}
+                className="stream-shelf animate-poster-in"
+                style={{ animationDelay: `${Math.min(rowIndex * 40 + (continuable.length > 0 || recommendations.length > 0 ? 120 : 40), 240)}ms` }}
+              >
                 <SectionHeader
                   title={row.title}
                   subtitle={row.subtitle}
                   icon={ROW_ICONS[row.key] ?? 'film'}
                   onMore={() => nav(`/discover?cat=${ROW_CATS[row.key] ?? 'movie'}`)}
+                  className="[&_.stream-shelf-title]:text-title"
                 />
                 <div className="poster-grid mobile-grid">
                   {row.items.map((item, itemIndex) => (
@@ -492,7 +534,7 @@ export default function HomePage(): JSX.Element {
                       rank={rowIndex === 0 ? itemIndex + 1 : undefined}
                       sourceCount={item.sources.length}
                       sourceLabel={item.sources[0]?.sourceName}
-                      onClick={() => openItem(item)}
+                      onClick={clickForItem(item)}
                     />
                   ))}
                 </div>
@@ -501,12 +543,16 @@ export default function HomePage(): JSX.Element {
           )}
 
           {favorites.length > 0 && (
-            <section className="stream-shelf">
+            <section
+              className="stream-shelf animate-poster-in"
+              style={{ animationDelay: `${Math.min((home?.rows.length ?? 0) * 40 + 120, 240)}ms` }}
+            >
               <SectionHeader
                 title="我的收藏"
                 icon="star"
                 subtitle={`${favorites.length} 部已收藏`}
                 onMore={() => nav('/favorites')}
+                className="[&_.stream-shelf-title]:text-title"
               />
               <div className="h-scroll">
                 {favorites.slice(0, 12).map((f) => (
@@ -515,7 +561,7 @@ export default function HomePage(): JSX.Element {
                       title={f.title}
                       pic={f.pic}
                       sourceLabel={f.sourceName}
-                      onClick={() => nav(`/detail/${f.sourceId}/${f.vodId}`)}
+                      onClick={clickForFavorite(f.key, f.sourceId, f.vodId)}
                     />
                   </div>
                 ))}

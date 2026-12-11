@@ -16,6 +16,8 @@ import type {
 import { isOnlineProvider } from './types'
 
 const STORAGE_KEY = 'libretv.music.v1'
+/** 播放位置小键：仅会话（曲目/队列/进度），高频节流写入，避免每 5 秒重序列化含歌词的曲库主包 */
+const SESSION_KEY = 'libretv.music.session.v1'
 const DB_NAME = 'libretv-music'
 const STORE_NAME = 'assets'
 const DB_VERSION = 1
@@ -38,12 +40,48 @@ export const DEFAULT_PERSISTED: PersistedMusic = {
 
 // ==================== localStorage ====================
 
+/** 小键会话的 updatedAt 用于与主包 session 做新旧择一，避免旧主包覆盖更新进度 */
+function loadSessionKey(): MusicSession | null {
+  if (typeof localStorage === 'undefined') return null
+  try {
+    const raw = localStorage.getItem(SESSION_KEY)
+    if (!raw) return null
+    return sanitizeSession(JSON.parse(raw))
+  } catch {
+    return null
+  }
+}
+
+/** 仅写播放位置小键（同步、体积极小）；调用方已做节流，这里不另加防抖 */
+export function savePlaybackSession(session: MusicSession): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        currentId: session.currentId,
+        queue: session.queue.slice(0, 500),
+        position: session.position,
+        updatedAt: session.updatedAt
+      })
+    )
+  } catch {
+    /* 配额不足时忽略：主包 session 兜底 */
+  }
+}
+
 export function loadPersisted(): PersistedMusic {
   if (typeof localStorage === 'undefined') return { ...DEFAULT_PERSISTED }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { ...DEFAULT_PERSISTED }
-    return sanitize(JSON.parse(raw))
+    const value = raw ? sanitize(JSON.parse(raw)) : { ...DEFAULT_PERSISTED }
+    const keySession = loadSessionKey()
+    // 小键比主包 session 新时以小键为准；旧版本（无小键）行为不变
+    if (keySession && (!value.session || keySession.updatedAt >= value.session.updatedAt)) {
+      value.session = keySession
+      value.onlineTracks = limitOnlineTracks(value)
+    }
+    return value
   } catch {
     return { ...DEFAULT_PERSISTED }
   }
@@ -71,6 +109,8 @@ export function flushPersist(): void {
       STORAGE_KEY,
       JSON.stringify({ ...value, onlineTracks: limitOnlineTracks(value) })
     )
+    // 主包落盘时把其 session 同步进小键并对齐时间戳，避免合并逻辑误判小键更新
+    if (value.session) savePlaybackSession({ ...value.session, updatedAt: Date.now() })
   } catch {
     /* 配额不足时静默失败：音频本身在 IndexedDB，元数据丢失影响有限 */
   }

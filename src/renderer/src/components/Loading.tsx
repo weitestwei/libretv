@@ -29,7 +29,7 @@ export default function Loading({ title = '加载中…', className, compact = f
           <span key={index} style={{ animationDelay: `${index * 0.14}s` }} />
         ))}
       </div>
-      <span className="text-xs">{title}</span>
+      <span className="text-caption">{title}</span>
       {!compact && (
         <span className="loader-track" aria-hidden>
           <span className="loader-track-bar" />

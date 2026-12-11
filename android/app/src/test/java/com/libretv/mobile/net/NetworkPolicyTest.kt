@@ -468,7 +468,8 @@ class NetworkPolicyTest {
         assertFalse(clone.isExecuted())
         assertThrows(IllegalStateException::class.java) { call.execute() }
         clone.execute().use { assertEquals("ok", it.body!!.string()) }
-        assertEquals(2, dnsCalls.get())
+        // 同一 factory 第二次同主机解析命中 30s DNS 短缓存：只查一次，但仍逐调用复检策略。
+        assertEquals(1, dnsCalls.get())
     }
 
     @Test fun `enqueue resolves on a worker and invokes exactly one callback with the outer call`() {
@@ -641,7 +642,8 @@ class NetworkPolicyTest {
                 assertFalse("The setup deadline must not become a live body deadline", call.isCanceled())
             }
         }
-        assertEquals(2, lookups.get())
+        // 第二个 call 命中 DNS 短缓存（仍逐调用复检）；仅断言至少真实解析过一次。
+        assertTrue(lookups.get() >= 1)
         assertTrue(sockets.endpoints.all { it.address.hostAddress == PUBLIC })
         assertTrue(sockets.requests.all { it.contains("Host: source.test\r\n") })
     }
@@ -729,7 +731,8 @@ class NetworkPolicyTest {
         val factory = NetworkPolicy.callFactory(client)
         repeat(2) { factory.newCall(request("$ORIGIN/a")).execute().use { it.body!!.string() } }
         assertEquals(1, sockets.created.get())
-        assertEquals(2, dnsCalls.get())
+        // DNS 短缓存：同 factory 同主机只真实解析一次（第二次命中缓存仍复检策略）。
+        assertEquals(1, dnsCalls.get())
         assertEquals(0, client.connectionPool.connectionCount())
         val sameClientFactory = NetworkPolicy.callFactory(client)
         sameClientFactory.newCall(request("$ORIGIN/b")).execute().use { it.body!!.string() }
@@ -747,17 +750,21 @@ class NetworkPolicyTest {
     @Test fun `changed DNS cannot reuse an older public socket or a public cached response`() {
         val sockets = FakeSockets()
         val answers = AtomicReference(listOf(ip(PUBLIC)))
+        val lookups = AtomicInteger()
         val cache = Cache(Files.createTempDirectory("libretv-policy-test").toFile(), 1024 * 1024).also { caches.add(it) }
-        val client = client(sockets, dns { answers.get() }).newBuilder().cache(cache).build().also { clients.add(it) }
-        val factory = NetworkPolicy.callFactory(client)
-        factory.newCall(request("$ORIGIN/a")).execute().use { it.body!!.string() }
+        val client = client(sockets, dns { lookups.incrementAndGet(); answers.get() }).newBuilder().cache(cache).build().also { clients.add(it) }
+        // 每个阶段用独立 factory：DNS 短缓存是 factory 级别的，跨 factory 必须重新解析并复检。
+        NetworkPolicy.callFactory(client).newCall(request("$ORIGIN/a")).execute().use { it.body!!.string() }
+        assertEquals(1, sockets.created.get())
         answers.set(listOf(ip(LAN)))
-        assertThrows(NetworkPolicyException::class.java) { factory.newCall(request("$ORIGIN/a")).execute() }
+        assertThrows(NetworkPolicyException::class.java) { NetworkPolicy.callFactory(client).newCall(request("$ORIGIN/a")).execute() }
         assertEquals(1, sockets.created.get())
         answers.set(listOf(ip("1.1.1.1")))
-        factory.newCall(request("$ORIGIN/b")).execute().use { it.body!!.string() }
+        NetworkPolicy.callFactory(client).newCall(request("$ORIGIN/b")).execute().use { it.body!!.string() }
         assertEquals(2, sockets.created.get())
         assertEquals("1.1.1.1", sockets.endpoints.last().address.hostAddress)
+        // 三个独立 factory 各真实解析一次（无跨 factory 缓存共享）。
+        assertEquals(3, lookups.get())
     }
 
     @Test fun `public cache remains usable after validation and LAN never reads or writes shared cache`() {

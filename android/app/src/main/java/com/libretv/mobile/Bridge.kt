@@ -425,7 +425,7 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
                 }
                 ok(true)
             }
-            "live.channels" -> liveChannels(args)
+            "live.channels" -> liveChannels(session, args)
             "live.favorites.list" -> ok(store.read { db -> JSONArray().apply { db.liveFavorites.forEach { put(it.toJson()) } } })
             "live.favorites.toggle" -> liveFavoritesToggle(args)
             "live.channel.add" -> liveChannelAdd(args)
@@ -980,79 +980,132 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
         return ok(updated?.toJson() ?: JSONObject.NULL)
     }
 
-    private fun liveChannels(args: JSONObject): String {
+    private fun liveChannels(session: BridgeWorkload.Session, args: JSONObject): String {
         val forceRefresh = args.optBoolean("forceRefresh", false)
         val (sources, settings) = store.read { db -> db.liveSources.filter { it.enabled } to db.settings }
-        val out = JSONArray()
-        for (source in sources) {
-            if (!io.isCurrentWork) throw java.io.InterruptedIOException("页面请求已取消")
-            val cached = store.read { db ->
-                if (sameLiveSource(db, source) == null) null else db.liveCache[source.id]
-            }
-            if (source.url == com.libretv.mobile.logic.BuiltinLive.URL) {
-                out.put(channelsJson(source.id, source.name, com.libretv.mobile.logic.BuiltinLive.channels(source.id)))
-                continue
-            }
-            if (source.url.isBlank()) {
-                val channels = store.read { db ->
-                    if (sameLiveSource(db, source) == null) emptyList() else db.inlineChannels[source.id].orEmpty().toList()
-                }
-                out.put(channelsJson(source.id, source.name, channels))
-                continue
-            }
-            val fresh = cached != null && cached.authorizationRevision == source.authorizationRevision &&
-                System.currentTimeMillis() - cached.updatedAt < 6 * 60 * 60 * 1000 && !forceRefresh
-            if (fresh) {
-                out.put(channelsJson(source.id, source.name, cached!!.channels))
-                continue
-            }
-            try {
-                val grant = store.read { db ->
-                    sameLiveSource(db, source)?.let(SourceNetworkGrants::forLiveSource)
-                }
-                val headers = Http.headersOf(source.headers, settings.defaultUserAgent)
-                val timeout = maxOf(settings.requestTimeoutMs, 20000)
-                val response = if (grant != null) Http.getTextWithOrigin(grant, source.url, headers, timeout)
-                    else Http.getTextWithOrigin(source.url, headers, timeout)
-                val channels = com.libretv.mobile.logic.M3U.parse(response.text).mapIndexed { index, channel ->
-                    LiveChannel(
-                        id = "${source.id}-$index", name = channel.name, url = channel.url,
-                        group = channel.group, logo = channel.logo, tvgId = channel.tvgId,
-                        headers = if (channel.userAgent != null || channel.referrer != null)
-                            SourceHeaders(channel.referrer, channel.userAgent) else source.headers
-                    )
-                }
-                if (!io.isCurrentWork) throw java.io.InterruptedIOException("页面请求已取消")
-                val committed = store.transaction { db ->
-                    val current = sameLiveSource(db, source) ?: return@transaction null
-                    val origin = response.localNetworkOrigin?.takeIf {
-                        current.allowLocalNetwork && grant?.isRevoked == false && it == NetworkPolicy.originOf(current.url)
-                    }
-                    db.liveCache[source.id] = Store.LiveCacheEntry(
-                        channels, System.currentTimeMillis(), origin, current.authorizationRevision
-                    )
-                    store.persist()
-                    current
-                }
-                if (committed != null) out.put(channelsJson(committed.id, committed.name, channels))
-            } catch (failure: java.io.InterruptedIOException) {
-                if (!io.isCurrentWork || Thread.currentThread().isInterrupted) throw failure
-                val fallback = store.read { db ->
-                    sameLiveSource(db, source)?.let { it to db.liveCache[source.id]?.channels.orEmpty().toList() }
-                }
-                if (fallback != null) out.put(channelsJson(fallback.first.id, fallback.first.name, fallback.second).apply {
-                    put("error", failure.message ?: "拉取超时")
+        if (sources.isEmpty()) return ok(JSONArray())
+        // io.isCurrentWork 走 ThreadLocal，仅在 bridge worker 线程上有效（子线程恒为 false），
+        // 本次 dispatch 的工作线程会话即 session，故统一用显式 session 判定等价替代。
+        fun isCurrent(): Boolean = io.isCurrent(session)
+        // 并发上限与桌面同口径：settings.searchConcurrency 钳制 1..20（字段恒有合法默认 10）
+        val limit = settings.searchConcurrency.coerceIn(1, 20).coerceAtMost(sources.size)
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(limit) { task ->
+            Thread(task, "live-channels").apply { isDaemon = true }
+        }
+        try {
+            val futures = sources.map { source ->
+                executor.submit(java.util.concurrent.Callable<JSONObject?> {
+                    liveChannelsOne(source, settings, forceRefresh, ::isCurrent)
                 })
-            } catch (failure: Exception) {
-                val fallback = store.read { db ->
-                    sameLiveSource(db, source)?.let { it to db.liveCache[source.id]?.channels.orEmpty().toList() }
+            }
+            val out = JSONArray()
+            for ((index, future) in futures.withIndex()) {
+                if (!isCurrent()) throw java.io.InterruptedIOException("页面请求已取消")
+                val entry = try {
+                    future.get()
+                } catch (failure: java.util.concurrent.ExecutionException) {
+                    val cause = failure.cause
+                    if (cause is java.io.InterruptedIOException && !isCurrent()) throw cause
+                    // 子线程内部已按单源隔离兜底；此处兜不住的按该源错误条目就地补齐，不中断整批
+                    if (cause is java.io.InterruptedIOException) liveChannelsFallback(sources[index], cause.message ?: "拉取超时")
+                    else liveChannelsFallback(sources[index], cause?.message ?: "拉取失败")
+                } catch (failure: InterruptedException) {
+                    futures.forEach { it.cancel(true) }
+                    Thread.currentThread().interrupt()
+                    throw java.io.InterruptedIOException("页面请求已取消")
                 }
-                if (fallback != null) out.put(channelsJson(fallback.first.id, fallback.first.name, fallback.second).apply {
-                    put("error", failure.message ?: "拉取失败")
-                })
+                if (entry != null) out.put(entry)
+            }
+            return ok(out)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    /** 单源异常条目的兜底拼装；源已失效/改源时返回 null（与各单源分支的跳过语义一致）。 */
+    private fun liveChannelsFallback(source: LiveSourceConfig, error: String): JSONObject? =
+        store.read { db ->
+            sameLiveSource(db, source)?.let { current ->
+                channelsJson(current.id, current.name, db.liveCache[source.id]?.channels.orEmpty().toList()).apply {
+                    put("error", error)
+                }
             }
         }
-        return ok(out)
+
+    /** 单源拉取（在有界线程池子线程上执行）；返回 null 表示该源当前无效/已改源，跳过输出。 */
+    private fun liveChannelsOne(
+        source: LiveSourceConfig,
+        settings: AppSettings,
+        forceRefresh: Boolean,
+        isCurrent: () -> Boolean
+    ): JSONObject? {
+        if (!isCurrent()) throw java.io.InterruptedIOException("页面请求已取消")
+        val cached = store.read { db ->
+            if (sameLiveSource(db, source) == null) null else db.liveCache[source.id]
+        }
+        if (source.url == com.libretv.mobile.logic.BuiltinLive.URL) {
+            return channelsJson(source.id, source.name, com.libretv.mobile.logic.BuiltinLive.channels(source.id))
+        }
+        if (source.url.isBlank()) {
+            val channels = store.read { db ->
+                if (sameLiveSource(db, source) == null) emptyList() else db.inlineChannels[source.id].orEmpty().toList()
+            }
+            return channelsJson(source.id, source.name, channels)
+        }
+        val fresh = cached != null && cached.authorizationRevision == source.authorizationRevision &&
+            System.currentTimeMillis() - cached.updatedAt < 6 * 60 * 60 * 1000 && !forceRefresh
+        if (fresh) {
+            return channelsJson(source.id, source.name, cached!!.channels)
+        }
+        try {
+            val grant = store.read { db ->
+                sameLiveSource(db, source)?.let(SourceNetworkGrants::forLiveSource)
+            }
+            val headers = Http.headersOf(source.headers, settings.defaultUserAgent)
+            val timeout = maxOf(settings.requestTimeoutMs, 20000)
+            val response = if (grant != null) Http.getTextWithOrigin(grant, source.url, headers, timeout)
+                else Http.getTextWithOrigin(source.url, headers, timeout)
+            val channels = com.libretv.mobile.logic.M3U.parse(response.text).mapIndexed { index, channel ->
+                LiveChannel(
+                    id = "${source.id}-$index", name = channel.name, url = channel.url,
+                    group = channel.group, logo = channel.logo, tvgId = channel.tvgId,
+                    headers = if (channel.userAgent != null || channel.referrer != null)
+                        SourceHeaders(channel.referrer, channel.userAgent) else source.headers
+                )
+            }
+            if (!isCurrent() || Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("页面请求已取消")
+            val committed = store.transaction { db ->
+                val current = sameLiveSource(db, source) ?: return@transaction null
+                val origin = response.localNetworkOrigin?.takeIf {
+                    current.allowLocalNetwork && grant?.isRevoked == false && it == NetworkPolicy.originOf(current.url)
+                }
+                db.liveCache[source.id] = Store.LiveCacheEntry(
+                    channels, System.currentTimeMillis(), origin, current.authorizationRevision
+                )
+                store.persist()
+                current
+            }
+            return committed?.let { channelsJson(it.id, it.name, channels) }
+        } catch (failure: java.io.InterruptedIOException) {
+            if (!isCurrent() || Thread.currentThread().isInterrupted) throw failure
+            val fallback = store.read { db ->
+                sameLiveSource(db, source)?.let { it to db.liveCache[source.id]?.channels.orEmpty().toList() }
+            }
+            return fallback?.let { (current, channels) ->
+                channelsJson(current.id, current.name, channels).apply {
+                    put("error", failure.message ?: "拉取超时")
+                }
+            }
+        } catch (failure: Exception) {
+            val fallback = store.read { db ->
+                sameLiveSource(db, source)?.let { it to db.liveCache[source.id]?.channels.orEmpty().toList() }
+            }
+            return fallback?.let { (current, channels) ->
+                channelsJson(current.id, current.name, channels).apply {
+                    put("error", failure.message ?: "拉取失败")
+                }
+            }
+        }
     }
 
     private fun sameLiveSource(db: Store.Db, source: LiveSourceConfig): LiveSourceConfig? =

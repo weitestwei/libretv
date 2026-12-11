@@ -99,7 +99,11 @@ class VideoSegmentCache(
         }
     }
 
-    fun contains(key: String): Boolean = synchronized(lock) { entries[key]?.file?.isFile == true }
+    fun contains(key: String): Boolean {
+        // isFile 是文件系统查询，放锁外；锁内只取 File 引用快照。
+        val file = synchronized(lock) { entries[key]?.file }
+        return file?.isFile == true
+    }
 
     fun open(key: String, allowed: () -> Boolean): Playback? = synchronized(lock) {
         val entry = entries[key] ?: return@synchronized null
@@ -219,6 +223,12 @@ class VideoSegmentCache(
         private var volatileTail: ByteArray? = null
         private var tailStart = 0L
         private val readers = LinkedHashSet<Reader>()
+        // 细粒度锁：此 Download 一个串行域。同文件 append 写 / Reader 磁盘读 / complete 的
+        // sync+rename 都在此锁内执行（仍保证同文件顺序），但不再持有全局 lock。
+        // 不同 Download 各有独立 fileLock，可真正并行。全局 lock 只保护元数据。
+        private val fileLock = java.lang.Object()
+        // 根因说明：正常 append 与 Reader 磁盘 read 不再共用全局锁，而是各自在本文件
+        // fileLock 域内（同文件串行、不同文件并行）；全局 lock 只护 received/done 等元数据计数。
 
         val isComplete: Boolean get() = synchronized(lock) { committed }
         val readerCount: Int get() = synchronized(lock) { readers.size }
@@ -239,6 +249,9 @@ class VideoSegmentCache(
         }
 
         fun append(buffer: ByteArray, offset: Int, length: Int) {
+            // 决策（与 report 一致）：全局锁内只登记配额/区间并校验状态；真正的 write 在
+            // fileLock 内执行。不同 Download 并行写；同一 Download 的 append 串行保序
+            // （fileLock 互斥）。Reader 磁盘读同样走 fileLock，故读写不裸奔竞态。
             var consumed = 0
             synchronized(lock) {
                 checkActiveLocked()
@@ -251,8 +264,12 @@ class VideoSegmentCache(
                     tailStart = diskBytes
                 }
                 if (volatileTail == null) {
-                    output!!.seek(diskBytes)
-                    output!!.write(buffer, offset, length)
+                    // 锁外写：先在 fileLock 内落盘，再回全局锁更新计数（区间已预留）。
+                    synchronized(fileLock) {
+                        checkActiveLocked()
+                        output!!.seek(diskBytes)
+                        output!!.write(buffer, offset, length)
+                    }
                     diskBytes += length
                     partialBytes += length
                     received += length
@@ -283,29 +300,48 @@ class VideoSegmentCache(
             }
         }
 
-        fun complete(): Boolean = synchronized(lock) {
-            checkActiveLocked()
-            if (received == 0L || (expectedLength >= 0L && received != expectedLength)) {
-                throw IOException("分片未完整下载")
+        fun complete(): Boolean {
+            // 预检在全局锁内（元数据），fd.sync + rename 在 fileLock 内（同文件串行域），
+            // 最后回全局锁提交索引。原子性不变：sync 后 rename，rename 失败抛异常不登记。
+            var targetSize = 0L
+            var useTail = false
+            synchronized(lock) {
+                checkActiveLocked()
+                if (received == 0L || (expectedLength >= 0L && received != expectedLength)) {
+                    throw IOException("分片未完整下载")
+                }
+                targetSize = received
+                useTail = volatileTail != null
             }
-            if (volatileTail == null) {
-                output!!.fd.sync()
-                output!!.close()
-                output = null
-                // Both paths are in one directory. renameTo is atomic on Android (including API 24).
-                if (!file.renameTo(destination)) throw IOException("视频缓存原子提交失败")
-                file = destination
-                entries.remove(key)?.let { bytes -= it.size }
-                entries[key] = Entry(key, destination, received, reclaimable = false, readers = readers.size)
-                partialBytes -= diskBytes
-                bytes += received
-                committed = true
+            if (!useTail) {
+                synchronized(fileLock) {
+                    synchronized(lock) { checkActiveLocked() }
+                    output!!.fd.sync()
+                    output!!.close()
+                    output = null
+                    // Both paths are in one directory. renameTo is atomic on Android (including API 24).
+                    if (!file.renameTo(destination)) throw IOException("视频缓存原子提交失败")
+                    // 同步更新 file 变量（在 fileLock 内）：Reader 在 fileLock 内抓路径才一致，
+                    // 否则会抓到已改名的 .part 路径而 FileNotFound。
+                    synchronized(lock) { file = destination }
+                }
             }
-            done = true
-            downloads.remove(this)
-            cleanTemporaryLocked()
-            lock.notifyAll()
-            committed
+            return synchronized(lock) {
+                checkActiveLocked(allowDone = true)
+                if (!useTail) {
+                    file = destination
+                    entries.remove(key)?.let { bytes -= it.size }
+                    entries[key] = Entry(key, destination, targetSize, reclaimable = false, readers = readers.size)
+                    partialBytes -= diskBytes
+                    bytes += targetSize
+                    committed = true
+                }
+                done = true
+                downloads.remove(this)
+                cleanTemporaryLocked()
+                lock.notifyAll()
+                committed
+            }
         }
 
         fun fail(error: IOException) = synchronized(lock) { failLocked(error) }
@@ -360,48 +396,79 @@ class VideoSegmentCache(
                 }
             }
 
-            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = synchronized(lock) {
-                if (length == 0) return@synchronized 0
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (length == 0) return 0
                 var deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(noProgressTimeoutMs)
-                var observed = received
+                var observed = 0L
                 while (true) {
-                    if (closed) throw IOException("分片读取已关闭")
-                    checkActiveLocked(allowDone = true)
-                    val available = received - position
-                    if (available > 0) {
-                        val count = minOf(length.toLong(), available).toInt()
-                        val read = if (position < diskBytes) {
-                            val diskCount = minOf(count.toLong(), diskBytes - position).toInt()
-                            val writer = output
-                            if (writer != null) {
-                                writer.seek(position)
-                                writer.readFully(buffer, offset, diskCount)
-                            } else {
-                                RandomAccessFile(file, "r").use { input ->
-                                    input.seek(position)
-                                    input.readFully(buffer, offset, diskCount)
-                                }
+                    var diskCount = 0
+                    var readPos = 0L
+                    val snapshot: Any = synchronized(lock) {
+                        if (closed) throw IOException("分片读取已关闭")
+                        checkActiveLocked(allowDone = true)
+                        val available = received - position
+                        if (available <= 0) {
+                            if (done) return@synchronized -1
+                            if (received != observed) {
+                                observed = received
+                                deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(noProgressTimeoutMs)
                             }
-                            diskCount
+                            awaitLocked(deadline)
+                            return@synchronized 0
+                        }
+                        if (position < diskBytes) {
+                            // 磁盘段快照：位置+可读长度+文件对象，真正 readFully 在锁外/fileLock 内。
+                            readPos = position
+                            diskCount = minOf(length.toLong(), available, diskBytes - position).toInt()
+                            Pair(output, diskCount)
                         } else {
                             if (position < tailStart) throw IOException("分片流已被消费")
+                            val count = minOf(length.toLong(), available).toInt()
                             val ringOffset = (position % LIVE_BUFFER_BYTES).toInt()
                             val ringCount = minOf(count, LIVE_BUFFER_BYTES - ringOffset)
-                            System.arraycopy(volatileTail!!, ringOffset, buffer, offset, ringCount)
-                            ringCount
+                            val copy = ByteArray(ringCount)
+                            System.arraycopy(volatileTail!!, ringOffset, copy, 0, ringCount)
+                            readPos = position
+                            copy
                         }
-                        position += read
-                        lock.notifyAll()
-                        return@synchronized read
                     }
-                    if (done) return@synchronized -1
-                    if (received != observed) {
-                        observed = received
-                        deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(noProgressTimeoutMs)
+                    when (snapshot) {
+                        is Int -> if (snapshot == -1) return -1
+                        is ByteArray -> {
+                            System.arraycopy(snapshot, 0, buffer, offset, snapshot.size)
+                            synchronized(lock) {
+                                if (closed) throw IOException("分片读取已关闭")
+                                checkActiveLocked(allowDone = true)
+                                position = readPos + snapshot.size
+                                lock.notifyAll()
+                            }
+                            return snapshot.size
+                        }
+                        is Pair<*, *> -> {
+                            // 共享 RandomAccessFile 的文件指针会与 append 的 seek 竞态：
+                            // 锁外一律开独立只读 RandomAccessFile（甚至给 committed 后的
+                            // destination），不把共享 writer 句柄带出全局锁。
+                            val read = synchronized(fileLock) {
+                                // 路径在 fileLock 内抓：complete 的 rename 也在本锁内，
+                                // 故抓到的路径此刻必存在（rename 前 .part / rename 后 .seg）。
+                                val readFile = synchronized(lock) { file }
+                                RandomAccessFile(readFile, "r").use { input ->
+                                    input.seek(readPos)
+                                    input.readFully(buffer, offset, diskCount)
+                                }
+                                diskCount
+                            }
+                            synchronized(lock) {
+                                if (closed) throw IOException("分片读取已关闭")
+                                checkActiveLocked(allowDone = true)
+                                position = readPos + read
+                                lock.notifyAll()
+                            }
+                            return read
+                        }
                     }
-                    awaitLocked(deadline)
                 }
-                @Suppress("UNREACHABLE_CODE") -1
+                @Suppress("UNREACHABLE_CODE") return -1
             }
 
             override fun close() = synchronized(lock) {

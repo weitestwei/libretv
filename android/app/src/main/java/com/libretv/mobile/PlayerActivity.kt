@@ -547,7 +547,13 @@ class PlayerActivity : AppCompatActivity() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (destroyed || mediaSession !== playbackSession) return
                 updatePlayButton()
-                prefetcher?.onPlaybackPosition(player.currentPosition / 1000.0, started = isPlaying)
+                if (!isPlaying) {
+                    // 暂停刹车：走门面显式 setPaused 转发（已弃用 NaN 哨兵通道）。
+                    prefetcher?.setPaused(true)
+                } else {
+                    prefetcher?.onPlaybackPosition(player.currentPosition / 1000.0, started = true)
+                    prefetcher?.setPaused(false)
+                }
                 if (isPlaying) scheduleHideControls() else setControlsVisible(true)
                 if (!isPlaying) saveProgress(player.currentPosition.toDouble())
                 // 播放/暂停状态同步到锁屏与通知栏
@@ -877,7 +883,14 @@ class PlayerActivity : AppCompatActivity() {
         loadEpisode(PlaybackRecovery.Selection(lineIndex, epIndex, line.name, episode.name, startAtMs), autoplay = true)
     }
 
-    /** All retries/episode changes refresh the catalog before resolving a short-lived media URL. */
+    /**
+     * All retries/episode changes refresh the catalog before resolving a short-lived media URL.
+     *
+     * 轻量换源：切集/恢复不再 shutdown+新建预取器——复用现有实例，
+     * 新列表由 [startPrewarm] 的 register 按新播放列表登记（门面/连续预取器内部处理旧会话清理）。
+     * 详情仍 fresh 回源（切集必然需要新集地址；恢复时地址失效同样需要新地址），
+     * 仅跳过"关旧预取器线程池再重建"的开销；ExoPlayer 实例维持复用、只换 MediaSource。
+     */
     private fun loadEpisode(selection: PlaybackRecovery.Selection, autoplay: Boolean, restored: Boolean = false) {
         if (destroyed || authorizationRevoked) return
         val req = request ?: return
@@ -898,8 +911,7 @@ class PlayerActivity : AppCompatActivity() {
         checkpointSession(selection.positionMs)
         player.stop()
         cancelPrewarm()
-        prefetcher?.shutdown()
-        prefetcher = null
+        // 不再 shutdown 预取器：旧在途任务由 register（新列表/新上下文）内部取消，磁盘缓存跨集保留。
         showStatus("正在刷新详情与播放地址…", persist = true)
         val generation = ++resolveGeneration
         val playbackSession = mediaSession
@@ -941,7 +953,13 @@ class PlayerActivity : AppCompatActivity() {
                     currentLineIndex = recovered.lineIndex
                     currentEpIndex = recovered.episodeIndex
                     currentEpName = episode.name
-                    prefetcher = createVideoPrefetcher()
+                    // 复用预取器：无实例（首启/嵌套/直播）时才建；已有实例直接由 startPrewarm 的 register 换列表。
+                    if (prefetcher == null) prefetcher = createVideoPrefetcher()
+                    if (prefetcher != null) {
+                        // paused 一致性：预取器暂停标记须与新集播放状态一致。
+                        // autoplay=true 时清除暂停（register 后立即补片）；否则置暂停（在途单片允许完成）。
+                        prefetcher?.setPaused(!autoplay)
+                    }
                     startPrewarm(info, recovered.positionMs)
                     applySource(info, recovered.positionMs, autoplay)
                     recovered.notice?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }

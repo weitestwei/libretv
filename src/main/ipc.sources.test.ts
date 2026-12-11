@@ -191,7 +191,11 @@ describe('playback cache IPC lifetime', () => {
     expect(invoke(IPC.playbackCacheUpdate, { sessionId: 'cache-id', position: Number.NaN })).toBeNull()
     expect(updatePlaybackCache).not.toHaveBeenCalled()
     invoke(IPC.playbackCacheUpdate, { sessionId: 'cache-id', position: 20 })
-    expect(updatePlaybackCache).toHaveBeenCalledExactlyOnceWith('cache-id', 20)
+    expect(updatePlaybackCache).toHaveBeenCalledExactlyOnceWith('cache-id', 20, undefined)
+    invoke(IPC.playbackCacheUpdate, { sessionId: 'cache-id', position: 21, paused: true })
+    expect(updatePlaybackCache).toHaveBeenLastCalledWith('cache-id', 21, true)
+    expect(invoke(IPC.playbackCacheUpdate, { sessionId: 'cache-id', position: 21, paused: 'yes' })).toBeNull()
+    expect(updatePlaybackCache).toHaveBeenCalledTimes(2)
     const handler = state.handlers.get(IPC.playbackCacheStop)!
     expect(handler({ sender: { ...state.sender, id: 2 } }, { sessionId: 'cache-id' })).toBe(false)
     expect(invoke(IPC.playbackCacheStop, { sessionId: 'cache-id' })).toBe(true)

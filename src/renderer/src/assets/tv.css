@@ -295,7 +295,8 @@ html[data-tv-layout='on'] .stream-sheet-panel {
   max-width: 960px;
   max-height: 86vh;
   height: auto;
-  border-radius: 12px !important;
+  /* Panel tier (rounded-panel 18px), aligned with Sheet/global.css */
+  border-radius: 18px !important;
 }
 
 html[data-tv-layout='on'] .stream-sheet-panel h3 {
@@ -390,7 +391,8 @@ html[data-tv-layout='on'] .music-rail-item {
 
 /* 底部弹层在电视下居中后需四角圆角（压过 global 的顶部圆角 !important）。 */
 html[data-tv-layout='on'] .stream-sheet-panel.stream-sheet-panel-bottom {
-  border-radius: 12px !important;
+  /* Panel tier (rounded-panel 18px), aligned with Sheet/global.css */
+  border-radius: 18px !important;
 }
 
 /* 迷你播放条：内边距与触达区放大，曲名/歌手可读。 */

@@ -71,7 +71,11 @@ export default function NowPlayingPage(): JSX.Element {
   const localCover = useAssetUrl(track?.coverKey)
   const lyrics = useMemo(() => parseLrc(track?.lyrics), [track?.lyrics])
   const synced = isSyncedLyrics(lyrics)
-  const active = synced ? activeLyricIndex(lyrics, position) : -1
+  // 仅 position/lyrics 变化时重算；音量/队列/下载进度等无关重渲染不扫歌词
+  const active = useMemo(
+    () => (synced ? activeLyricIndex(lyrics, position) : -1),
+    [synced, lyrics, position]
+  )
   const favorite = track ? favorites.includes(track.id) : false
   const palette = paletteFor(track?.id ?? 'libretv', track?.gradient)
   const coverUrl = track?.cover ?? localCover
@@ -303,7 +307,7 @@ export default function NowPlayingPage(): JSX.Element {
                   {rateLabel}
                 </button>
               </div>
-              <h1 className="mt-3 text-[26px] font-bold leading-tight tracking-tight text-white sm:text-[34px]">
+              <h1 className="mt-3 text-headline font-bold leading-tight tracking-tight text-white sm:text-display">
                 {track.title}
               </h1>
               <p className="mt-1.5 text-[13px] text-slate-300/80">
@@ -466,7 +470,7 @@ export default function NowPlayingPage(): JSX.Element {
                 onClick={toggle}
                 {...(getTvNavigationEnabled() ? { 'data-tv-autofocus': 'true' } : {})}
                 aria-label={playing ? '暂停' : '播放'}
-                className="now-play relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-ink-950 shadow-[0_18px_44px_-12px_rgba(255,255,255,0.55)] transition hover:scale-[1.04] active:scale-95"
+                className="now-play relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-ink-950 shadow-elevation-2 ring-2 ring-accent/35 transition hover:scale-[1.04] active:scale-95"
               >
                 {buffering ? (
                   <BufferingBars bars={4} className="h-5 text-ink-950" />

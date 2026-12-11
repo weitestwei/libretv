@@ -49,12 +49,18 @@ export default function PlayerPage(): JSX.Element {
   const [fit, setFit] = useState<VideoFit>(() => getVideoFit())
   const [startAt, setStartAt] = useState(0)
   const [reload, setReload] = useState(0)
+  /** 恢复换源令牌：递增即让现有播放器实例原位重载（同地址恢复时地址不变、位置不跳） */
+  const [switchToken, setSwitchToken] = useState(0)
   const [resolved, setResolved] = useState<ResolvedPlay | null>(null)
   const lastReport = useRef(0)
   const positionRef = useRef(0)
   const retryCount = useRef(0)
   const nativeLaunched = useRef(false)
   const retrySelection = useRef<{ route: string; selection: PlaybackSelection } | null>(null)
+  /** 当前已应用到播放器的地址（空 = 尚未建实例）：切集/恢复据此走原位换源而非整页重建 */
+  const currentUrlRef = useRef('')
+  /** 自动恢复尝试计数（按 route）：首次只重解析地址（非 fresh 详情），后续才升级 fresh 全量重拉 */
+  const recoveryRef = useRef<{ route: string; attempts: number; automatic: boolean } | null>(null)
   const route = `${sourceId}:${vodId}?${params.toString()}`
 
   const lines = useMemo(() => (vod ? parsePlaySources(vod, source?.api ?? '') : []), [vod, source])
@@ -62,7 +68,8 @@ export default function PlayerPage(): JSX.Element {
 
   useEffect(() => {
     let disposed = false
-    setLoading(true)
+    const recovery = recoveryRef.current?.route === route ? recoveryRef.current : null
+    setLoading(recovery ? false : true)
     setError('')
     setPlayUrl('')
     setResolved(null)
@@ -91,7 +98,7 @@ export default function PlayerPage(): JSX.Element {
           detail: (payload) => window.libretv.vod.detail(payload),
           sources: () => window.libretv.sources.list() as Promise<SourceConfig[]>,
           resolve: (payload) => window.libretv.vod.resolvePlay(payload)
-        }, sourceId, vodId, requested, { preservePosition: Boolean(retry), isCurrent: () => !disposed })
+        }, sourceId, vodId, requested, { preservePosition: Boolean(retry), isCurrent: () => !disposed, fresh: recovery ? recovery.attempts > 1 : true })
         if (disposed) return
         setVod(result.vod)
         setSource(result.source)
@@ -111,7 +118,7 @@ export default function PlayerPage(): JSX.Element {
     }
     void load()
     return () => { disposed = true }
-    // A retry refreshes both detail and resolution; settings changes do not recreate a running player.
+    // loadVodPlayback 内部：settings 变化不重建运行中的播放器；reload 仅用于无现成详情时的手动/恢复重试。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, reload, toast])
 
@@ -124,6 +131,7 @@ export default function PlayerPage(): JSX.Element {
     if (!vod || !episode) {
       // A failed refresh retains its current-session checkpoint for the next manual retry.
       if (retrySelection.current?.route !== route) retrySelection.current = null
+      recoveryRef.current = { route, attempts: 2, automatic: true }
       setReload((value) => value + 1)
       return
     }
@@ -136,8 +144,23 @@ export default function PlayerPage(): JSX.Element {
         position: position > 0 ? position : positionRef.current
       }
     }
+    // 自动恢复只重解析地址：走非 fresh 详情（命中缓存则几乎零成本）；手动重试保持 fresh 全量。
+    const attempts = (recoveryRef.current?.route === route ? recoveryRef.current.attempts : 0) + 1
+    recoveryRef.current = { route, attempts, automatic }
     setReload((value) => value + 1)
   }, [route, vod, lineIndex, epIndex, lines, episode])
+
+  // 有现成实例时，地址变化（切集）或地址未变但需恢复时，原位换源不整实例重建；
+  // 安卓路径沿用 resolved 拉起原生播放器，不走这里（resolved 变化已由下方 effect 处理）。
+  useEffect(() => {
+    if (isAndroid || !playUrl) return
+    if (currentUrlRef.current === playUrl) {
+      // 地址未变：只有恢复（reload 已递增且 retrySelection 已就绪）才原位重载一次。
+      if (recoveryRef.current?.route === route) setSwitchToken((value) => value + 1)
+      return
+    }
+    currentUrlRef.current = playUrl
+  }, [playUrl, reload, route])
 
   // 安卓：解析完直接唤起原生播放器；返回后刷新历史（进度已由原生侧回写）
   useEffect(() => {
@@ -335,11 +358,11 @@ export default function PlayerPage(): JSX.Element {
               }
             >
               <Player
-                key={playUrl}
                 url={playUrl}
                 mediaUrl={episode?.url}
                 title={`${vod.vod_name} ${episode?.name ?? ''}`}
                 startAt={startAt}
+                switchToken={switchToken}
                 onProgress={onProgress}
                 onRefresh={refreshPlayback}
                 onEnded={() => {
