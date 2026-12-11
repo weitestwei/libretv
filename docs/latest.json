@@ -1,33 +1,33 @@
 {
   "schemaVersion": 1,
-  "version": "0.6.8",
-  "publishedAt": "2026-12-10T09:12:52.190Z",
-  "notes": "LibreTV 0.6.8\n\n新增 Android TV / 大屏遥控支持：电视设备（Android TV、Google TV、盒子 UA）自动启用大屏布局——完整侧栏标签、放大的字号/海报/选集按钮、屏幕安全边距、居中弹层；设置中可独立开关电视大屏布局与遥控器焦点导航。方向键可在侧栏、海报网格、横向片单与弹层间移动，Enter 确认、Esc 返回；路由变化自动回到页面顶部。普通 Android 手机保留触屏布局，不受影响。\n\nAndroid 原生播放器补齐遥控操作：焦点框、Enter 播放暂停、左右键快进快退（长按连发）、上下键调出控制栏、菜单键打开选集面板（焦点落在当前集）、返回键依次关闭面板/解锁/收起控件/退出，并适配 Android 13+ 预测性返回。网页弹层与全屏音乐页同样响应实体返回键。\n\nAndroid 正式版继续使用独立发布密钥签名，包名 io.github.weitestwei.libretv，版本 0.6.8 / 20，通用架构。Windows 安装版与便携版仍为 UNSIGNED-MANUAL（无发布者签名），下载后校验大小、SHA-256 与内嵌版本，只打开下载位置，由用户手动安装，可能触发 SmartScreen 提示。\n\n重要：已安装同包名 Debug 测试版的设备仍需先卸载测试版再安装正式版（数据会清空）；之后同一发布密钥的后续版本可在应用内在线升级。\n\n验证：桌面 980 项离线测试与质量门禁通过，Android 离线单元测试 379 项（377 通过、2 跳过、0 失败），Windows 手动包与 Android 正式 APK 均经发布工具按版本/摘要/签名分类复验。真实 Android TV 设备验收仍待补充（电视专属行为目前为策略与单测级验证）。\n",
+  "version": "0.6.9",
+  "publishedAt": "2026-12-11T04:56:21.810Z",
+  "notes": "LibreTV 0.6.9\n\n界面设计升级与性能优化：\n\n- 设计系统重构：统一 editorial 电影设计语言——Inter 优先字体栈、五档字阶（展示/标题/正文/说明）、圆角与阴影分级、cinema 缓动与页面/海报入场动画；修复旧扁平层误杀圆角、阴影与音乐极光的问题，首页 Hero 改为大图沉浸式、卡片与弹层统一柔和投影，按钮、侧栏、空态与六个核心页面视觉层级重塑。\n- 网络优化：桌面元数据请求启用连接复用与 DNS 短缓存，Android 网络层加 DNS 短 TTL 缓存（命中仍逐次复检策略），直播频道双端并行拉取，首次刷新不再被慢源串行拖死。\n- 播放优化：持续缓存加暂停刹车与 600 秒窗口（暂停停补、不再无上限下到片尾）、失败分片不再无限重试、切集轻量换源不重建播放器、桌面缓存 IO 去热化，Android WifiLock 加超时与暂停释放、缓存细粒度锁。\n- 流畅度：列表卡片 memo 化与稳定回调、搜索进度快照节流合并、音乐进度 1Hz 节流与会话小键持久化，长列表滚动与后台播放耗电明显改善。\n\nAndroid 正式版继续使用独立发布密钥签名，包名 io.github.weitestwei.libretv，版本 0.6.9 / 21，通用架构。Windows 安装版与便携版仍为 UNSIGNED-MANUAL（无发布者签名），可能触发 SmartScreen 提示。重要：已安装同包名 Debug 测试版的设备需先卸载测试版再安装正式版（数据会清空）；之后可应用内在线升级。\n\n验证：桌面 980 项离线测试与质量门禁通过，Android 离线单元测试 379 项（377 通过、2 跳过、0 失败），三件产物均经发布工具按版本/摘要/签名分类复验。真实 Android TV 设备与弱网长时播放回归仍待补充。\n",
   "artifacts": [
     {
       "platform": "windows",
       "arch": "x64",
       "kind": "installer",
-      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.8/LibreTV-Setup-0.6.8-windows-x64-UNSIGNED-MANUAL.exe",
-      "sha256": "c1404b5cfde02fc430e37bc926e99e18578dc61e8e787e0df6b34e4fd32b1ad1",
-      "size": 121829012
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.9/LibreTV-Setup-0.6.9-windows-x64-UNSIGNED-MANUAL.exe",
+      "sha256": "bbcc500ea6826bdfa2818b3f1b259bae04167df8de11edc2e60a72b0986df7dd",
+      "size": 121833113
     },
     {
       "platform": "windows",
       "arch": "x64",
       "kind": "portable",
-      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.8/LibreTV-Portable-0.6.8-windows-x64-UNSIGNED-MANUAL.exe",
-      "sha256": "30436c0ddd59eaae1beb350ed26f3aa05b04a93646db104bb6909724678c6f70",
-      "size": 110858870
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.9/LibreTV-Portable-0.6.9-windows-x64-UNSIGNED-MANUAL.exe",
+      "sha256": "af2d67473fb7b9dce53abdeb1705b24ed73ab881d9e9c2b1faf9e4682ef2aab6",
+      "size": 110862458
     },
     {
       "platform": "android",
       "arch": "universal",
       "kind": "apk",
-      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.8/LibreTV-0.6.8-android-universal.apk",
-      "sha256": "1af1f1bc621286363bc99efd1b19a57fc43fcd70b52616ebd3067f2f6aa05cda",
-      "size": 6678238,
-      "versionCode": 20
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.9/LibreTV-0.6.9-android-universal.apk",
+      "sha256": "1c99a62922148fffef1fa074265968aeddb70409c1a706f49b9d3125d019bafa",
+      "size": 6687534,
+      "versionCode": 21
     }
   ]
 }
