@@ -339,7 +339,7 @@ function TemplateCard({
           {template.shortName}
         </span>
         {active && (
-          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white">
+          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-ink-1000">
             <Icon name="check" size={10} strokeWidth={2.4} />
           </span>
         )}

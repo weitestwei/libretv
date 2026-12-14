@@ -41,7 +41,7 @@ function PosterCard({
       <div className="media-poster-art rounded-poster ring-1 ring-white/10">
         <Poster src={pic} alt={title} className="h-full w-full" />
         {(badge || remarks) && (
-          <span className="media-poster-badge absolute left-2 top-2 max-w-[calc(100%-16px)] truncate rounded-[4px] px-2 py-1 text-[10px] font-semibold text-white">
+          <span className="media-poster-badge absolute left-2 top-2 max-w-[calc(100%-16px)] truncate rounded-[4px] px-2 py-1 text-[10px] font-semibold text-ink-1000">
             {badge ?? remarks}
           </span>
         )}

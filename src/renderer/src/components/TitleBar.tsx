@@ -10,11 +10,28 @@ interface Props {
   minimal?: boolean
 }
 
+function getSearchPath(pathname: string, search: string): string {
+  const libraryRoutes = ['/music/library', '/music/favorites', '/music/recent']
+  const target = pathname === '/music/discover'
+    ? pathname
+    : libraryRoutes.includes(pathname)
+      ? pathname
+      : '/music/library'
+  const params = new URLSearchParams(target === pathname ? search : '')
+  params.set('focus', String(Date.now()))
+  return `${target}?${params.toString()}`
+}
+
 export default function TitleBar({ minimal = false }: Props): JSX.Element {
   const nav = useNavigate()
   const location = useLocation()
   const [maximized, setMaximized] = useState(false)
   const musicMode = location.pathname.startsWith('/music')
+  const searchPlaceholder = musicMode
+    ? location.pathname === '/music/discover'
+      ? '搜索在线歌曲或歌手…'
+      : '搜索本地音乐…'
+    : '搜索片名、演员或关键词…'
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -30,12 +47,12 @@ export default function TitleBar({ minimal = false }: Props): JSX.Element {
         const target = e.target as HTMLElement | null
         if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
         e.preventDefault()
-        nav('/search')
+        nav(musicMode ? getSearchPath(location.pathname, location.search) : '/search')
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [nav, minimal, musicMode])
+  }, [nav, minimal, musicMode, location.pathname, location.search])
 
   useEffect(() => {
     let disposed = false
@@ -66,8 +83,8 @@ export default function TitleBar({ minimal = false }: Props): JSX.Element {
       <div className="flex shrink-0 items-center gap-2.5">
         <span
           className={cx(
-            'relative flex h-7 w-7 items-center justify-center rounded-md text-[11px] font-black text-white',
-            musicMode ? 'bg-rose-600' : 'bg-accent'
+            'relative flex h-7 w-7 items-center justify-center rounded-md text-[11px] font-black',
+            musicMode ? 'bg-rose-600 text-white' : 'bg-accent text-ink-1000'
           )}
         >
           {musicMode ? 'M' : 'L'}
@@ -102,12 +119,13 @@ export default function TitleBar({ minimal = false }: Props): JSX.Element {
         {!minimal && (
           <button
             className="no-drag group hidden h-8 w-full max-w-[420px] items-center gap-2.5 rounded-full border border-border-subtle bg-surface px-3.5 text-[13px] text-text-tertiary transition hover:border-border hover:text-text-secondary lg:flex"
-            onClick={() => nav('/search')}
-            title={musicMode ? '搜索音乐' : '全局搜索'}
+            onClick={() => nav(musicMode ? getSearchPath(location.pathname, location.search) : '/search')}
+            title={musicMode ? '搜索音乐' : '搜索影视'}
+            aria-label={musicMode ? '搜索音乐' : '搜索影视'}
           >
             <Icon name="search" size={13} className="text-slate-500 transition group-hover:text-accent-soft" />
             <span className="truncate">
-              {musicMode ? '搜索歌曲、歌手、专辑或本地音频…' : '聚合搜索全站影片、剧集、演员…'}
+              {searchPlaceholder}
             </span>
             <span className="ml-auto shrink-0 rounded-md border border-border-subtle bg-white/[0.05] px-1.5 py-0.5 text-[11px] text-text-tertiary">
               Ctrl K
@@ -121,8 +139,9 @@ export default function TitleBar({ minimal = false }: Props): JSX.Element {
         {!minimal && (
           <button
             className="no-drag mr-1 flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.035] text-slate-400 transition hover:text-white md:hidden"
-            onClick={() => nav('/search')}
-            title="搜索"
+            onClick={() => nav(musicMode ? getSearchPath(location.pathname, location.search) : '/search')}
+            title={musicMode ? '搜索音乐' : '搜索影视'}
+            aria-label={musicMode ? '搜索音乐' : '搜索影视'}
           >
             <Icon name="search" size={12} />
           </button>

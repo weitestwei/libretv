@@ -30,7 +30,7 @@ export default function LivePlayerPage(): JSX.Element {
   const [playUrl, setPlayUrl] = useState('')
   const [error, setError] = useState('')
   const [fit, setFit] = useState<VideoFit>(() => getVideoFit())
-  const accentColor = ACCENTS.find((item) => item.id === getAccent())?.color ?? '#e44c34'
+  const accentColor = ACCENTS.find((item) => item.id === getAccent())?.color ?? '#c49652'
 
   const cycleFit = (): void => {
     const next = nextVideoFit(fit)

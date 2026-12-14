@@ -36,7 +36,6 @@ export default function MusicHomePage(): JSX.Element {
   const playlists = useMusicStore((state) => state.playlists)
   const recents = useMusicStore((state) => state.recents)
   const currentId = useMusicStore((state) => state.currentId)
-  const playing = useMusicStore((state) => state.playing)
   const playPlaylist = useMusicStore((state) => state.playPlaylist)
   const favorites = useMusicStore((state) => state.favorites)
   const playOnlineQueue = useMusicStore((state) => state.playOnlineQueue)
@@ -75,122 +74,89 @@ export default function MusicHomePage(): JSX.Element {
   const localCount = tracks.filter((track) => track.source === 'local').length
 
   const openSearch = (): void => { void nav('/music/library?focus=1') }
+  const openOnlineSearch = (): void => { void nav('/music/discover?focus=1') }
 
-  const quickCards: Array<{ label: string; value: string; icon: IconName; to: string; tint: string }> = [
-    { label: '全部歌曲', value: `${songTracks.length} 首`, icon: 'music-2', to: '/music/library?tab=songs', tint: 'from-rose-500/[0.08] to-transparent' },
-    { label: '我的收藏', value: `${favorites.length} 首`, icon: 'heart', to: '/music/favorites', tint: 'from-rose-500/[0.08] to-transparent' },
-    { label: '最近播放', value: `${recentTracks.length} 首`, icon: 'clock', to: '/music/recent', tint: 'from-rose-500/[0.08] to-transparent' },
-    { label: '我的歌单', value: `${playlists.length} 个`, icon: 'library', to: '/music/library?tab=playlists', tint: 'from-rose-500/[0.08] to-transparent' }
+  const quickCards: Array<{ label: string; value: string; icon: IconName; to: string }> = [
+    { label: '全部歌曲', value: `${songTracks.length} 首`, icon: 'music-2', to: '/music/library?tab=songs' },
+    { label: '我的收藏', value: `${favorites.length} 首`, icon: 'heart', to: '/music/favorites' },
+    { label: '最近播放', value: `${recentTracks.length} 首`, icon: 'clock', to: '/music/recent' },
+    { label: '我的歌单', value: `${playlists.length} 个`, icon: 'library', to: '/music/library?tab=playlists' }
   ]
 
   return (
     <div className="music-page stream-page" data-accent="rose">
-      {/* 顶部：问候 + 模式切换 + 搜索 */}
       <header className="mb-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="stream-kicker flex items-center gap-1.5">
-              <span className="live-dot h-1 w-1 bg-accent" />
-              LibreTV Music
+            <div className="flex items-center gap-1.5 text-[12px] font-medium text-accent-soft">
+              <span className="live-dot h-1.5 w-1.5" />
+              音乐
             </div>
-            <h1 className="stream-page-heading mt-1 truncate">
+            <h1 className="mt-1 truncate text-[24px] font-semibold tracking-tight text-white sm:text-[28px]">
               {isAndroid ? greeting() : '音乐馆'}
             </h1>
             <p className="mt-1 truncate text-[12px] text-text-tertiary">
               {ready
-                ? `${songTracks.length} 首音乐 · ${radioStations.length} 个电台 · 本地 ${localCount} 首`
-                : '正在整理你的音乐库…'}
+                ? `${songTracks.length} 首歌曲 · ${radioStations.length} 个电台 · 本地 ${localCount} 首`
+                : '正在整理音乐库…'}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {isAndroid && <ModeSwitch iconsOnly />}
-            <IconButton icon="search" label="搜索音乐" variant="soft" onClick={openSearch} />
-          </div>
+          {isAndroid && <ModeSwitch iconsOnly />}
         </div>
 
-        {/* 手机端保留搜索栏；桌面端改为轻量探索胶囊，避免与顶栏搜索重复 */}
-        <div className="mt-3.5 flex items-center gap-2">
-          {isAndroid ? (
-            <button
-              type="button"
-              onClick={openSearch}
-              className="stream-control flex h-9 min-w-0 flex-1 items-center gap-2 border border-border-subtle bg-surface px-3.5 text-left"
-            >
-              <Icon name="search" size={13} className="text-slate-500" />
-              <span className="truncate text-[11.5px] text-slate-500">搜索歌曲、歌手、专辑或本地音乐…</span>
-            </button>
-          ) : (
-            <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-              {[
-                { label: '每日精选', to: featured ? `/music/playlist/${featured.id}` : '/music/library?tab=playlists' },
-                { label: '在线发现', to: '/music/discover' },
-                { label: '电台直播', to: '/music/radio' },
-                { label: '本地导入', to: '/music/library' }
-              ].map((item, index) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => nav(item.to)}
-                  className={cx(
-                    'stream-control shrink-0 border px-3 py-1.5 text-[11.5px] transition',
-                    index === 0
-                      ? 'border-accent/35 bg-accent/[0.14] font-medium text-accent-soft'
-                      : 'border-border-subtle bg-surface text-text-tertiary hover:border-border hover:text-text-primary'
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
+        <div className="mt-3 flex items-center gap-2">
           <button
             type="button"
-            onClick={() => nav('/music/discover?focus=1')}
-            className="stream-control flex h-9 shrink-0 items-center gap-1.5 border border-accent/30 bg-accent/[0.12] px-3.5 text-[11px] font-medium text-accent-soft transition hover:border-accent/45 hover:bg-accent/[0.18]"
+            onClick={openSearch}
+            className="stream-control flex h-11 min-w-0 flex-1 items-center gap-2.5 border border-border-subtle bg-surface px-3.5 text-left transition hover:border-border hover:bg-surface-raised"
           >
-            <Icon name="compass" size={12} />
-            在线
+            <Icon name="search" size={15} className="text-text-secondary" />
+            <span className="truncate text-[13px] text-text-secondary">搜索我的音乐</span>
+          </button>
+          <button
+            type="button"
+            onClick={openOnlineSearch}
+            className="stream-control flex h-11 shrink-0 items-center gap-2 border border-accent/30 bg-accent/[0.12] px-3.5 text-[13px] font-medium text-accent-soft transition hover:border-accent/45 hover:bg-accent/[0.18]"
+          >
+            <Icon name="compass" size={14} />
+            在线搜索
           </button>
         </div>
       </header>
 
-      {/* Hero：每日精选 */}
       {featured && (
-        <section className="stream-panel relative mb-6 overflow-hidden">
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-accent" />
-          <div className="relative grid gap-5 p-5 sm:p-7 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+        <section className="stream-panel mb-5 overflow-hidden">
+          <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_144px] sm:items-center sm:p-5">
             <div className="min-w-0">
-              <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 rounded-[5px] border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[9.5px] font-semibold tracking-wide text-accent-soft">
-                  <Icon name="sparkles" size={11} />
-                  每日精选
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-accent/30 bg-accent/[0.1] px-2.5 text-[12px] font-medium text-accent-soft">
+                  <Icon name="sparkles" size={13} />
+                  精选歌单
                 </span>
-                <span className="rounded-[5px] border border-border-subtle bg-ink-950/60 px-2.5 py-1 text-[9.5px] text-text-secondary">
+                <span className="rounded-md border border-border-subtle bg-surface px-2.5 py-1 text-[12px] text-text-secondary">
                   {featuredTracks.length} 首
                 </span>
-                <span className="hidden rounded-[5px] border border-border-subtle bg-ink-950/60 px-2.5 py-1 text-[9.5px] text-text-secondary sm:inline">
-                  公共示例音源
-                </span>
               </div>
-              <h2 className="max-w-xl text-headline font-bold leading-tight text-text-primary sm:text-display">
+              <h2 className="max-w-xl text-[21px] font-semibold leading-tight text-text-primary sm:text-[24px]">
                 {featured.name}
               </h2>
-              <p className="mt-2 line-clamp-2 max-w-xl text-[12px] leading-relaxed text-text-tertiary">
-                {featured.description ?? '把今天交给声音，慢慢进入属于自己的节奏。'}
-              </p>
-              <div className="mt-4 flex flex-wrap items-center gap-2">
+              {featured.description && (
+                <p className="mt-1.5 line-clamp-2 max-w-xl text-[13px] leading-relaxed text-text-tertiary">
+                  {featured.description}
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button
-                  size="lg"
+                  size="md"
                   icon={<Icon name="play" size={15} />}
                   onClick={() => playPlaylist(featured.id)}
                 >
                   播放全部
                 </Button>
                 <Button
-                  size="lg"
+                  size="md"
                   variant="secondary"
                   icon={<Icon name="shuffle" size={14} />}
-                  className="border border-border bg-surface-raised text-text-primary hover:bg-surface-overlay"
                   onClick={() => playPlaylist(featured.id, true)}
                 >
                   随机播放
@@ -198,42 +164,21 @@ export default function MusicHomePage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => nav(`/music/playlist/${featured.id}`)}
-                  className="stream-control flex h-11 items-center gap-1 px-3 text-[11.5px] text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+                  className="stream-control flex min-h-11 items-center gap-1 px-3 text-[13px] text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
                 >
                   查看歌单
-                  <Icon name="chevron-right" size={13} />
+                  <Icon name="chevron-right" size={14} />
                 </button>
               </div>
             </div>
 
-            <div className="relative hidden items-center justify-center lg:flex">
-              <div className="absolute left-0 top-1/2 h-[236px] w-[236px] -translate-y-1/2">
-                <div
-                  className={cx(
-                    'relative h-full w-full rounded-full bg-[radial-gradient(circle_at_36%_30%,#42424c,#111_58%,#050505)] shadow-[0_34px_74px_-24px_rgba(0,0,0,0.98)] ring-1 ring-white/10',
-                    playing && currentId && featured.trackIds.includes(currentId) && 'vinyl-spin'
-                  )}
-                >
-                  <div className="absolute inset-[5%] rounded-full border border-white/[0.09]" />
-                  <div className="absolute inset-[12%] rounded-full border border-white/[0.06]" />
-                  <div className="absolute inset-[19%] rounded-full border border-white/[0.04]" />
-                  {/* 唱片高光扇区 */}
-                  <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_210deg,transparent_0deg,rgba(255,255,255,0.09)_40deg,transparent_90deg,transparent_250deg,rgba(255,255,255,0.05)_300deg,transparent_340deg)]" />
-                  <div className="absolute left-1/2 top-1/2 h-[30%] w-[30%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/85 ring-1 ring-white/15" />
-                  <span className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/45" />
-                </div>
-              </div>
-              <div className="relative ml-20">
-                <PlaylistCover
-                  tracks={featuredTracks}
-                  gradient={featured.gradient}
-                  rounded="rounded-[8px]"
-                  className="h-[218px] w-[218px]"
-                />
-                <span className="absolute -bottom-3 left-4 rounded-[5px] border border-border-subtle bg-ink-950 px-3 py-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-text-secondary">
-                  {featured.builtin ? 'Curated' : 'Your playlist'}
-                </span>
-              </div>
+            <div className="hidden justify-self-end sm:block">
+              <PlaylistCover
+                tracks={featuredTracks}
+                gradient={featured.gradient}
+                rounded="rounded-md"
+                className="h-32 w-32"
+              />
             </div>
           </div>
         </section>
@@ -251,8 +196,8 @@ export default function MusicHomePage(): JSX.Element {
       {/* 为你精选 */}
       <section className="stream-shelf">
         <SectionHeader
-          title="为你精选"
-          subtitle="按情绪整理的声音合集"
+          title="歌单"
+          subtitle={`${playlists.length} 个歌单`}
           icon="sparkles"
           onMore={() => nav('/music/library?tab=playlists')}
         />
@@ -273,8 +218,8 @@ export default function MusicHomePage(): JSX.Element {
             <span className="flex h-11 w-11 items-center justify-center rounded-[6px] border border-border-subtle bg-surface-raised">
               <Icon name="plus" size={18} />
             </span>
-            <span className="text-[11.5px] font-medium">新建歌单</span>
-            <span className="text-[9.5px] text-slate-600">收藏你的专属情绪</span>
+            <span className="text-[13px] font-medium">新建歌单</span>
+            <span className="text-[12px] text-text-tertiary">将歌曲加入歌单</span>
           </button>
         </div>
       </section>
@@ -283,7 +228,7 @@ export default function MusicHomePage(): JSX.Element {
       <section className="stream-shelf">
         <SectionHeader
           title="在线发现"
-          subtitle="网易云官方榜单 · 热歌与新歌"
+          subtitle="网易云榜单曲目"
           icon="waveform"
           onMore={() => nav('/music/discover')}
         />
@@ -308,10 +253,10 @@ export default function MusicHomePage(): JSX.Element {
           <button
             type="button"
             onClick={() => nav('/music/discover?tab=netease')}
-            className="flex items-center gap-1.5 rounded-full border border-red-300/35 bg-red-500/[0.14] px-2.5 py-1.5 text-[10px] font-medium text-red-100 transition hover:border-red-300/55 hover:bg-red-500/[0.22]"
+            className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface px-3 py-2 text-[12px] font-medium text-text-secondary transition hover:border-accent/40 hover:bg-surface-raised hover:text-accent-soft"
           >
             <Icon name="music" size={11} />
-            网易云热歌
+            网易云榜单
           </button>
         </div>
       </section>
@@ -321,7 +266,7 @@ export default function MusicHomePage(): JSX.Element {
         <section className="stream-shelf">
           <SectionHeader
             title="最近播放"
-            subtitle="接着上次的情绪继续"
+            subtitle="最近播放记录"
             icon="clock"
             onMore={() => nav('/music/recent')}
           />
@@ -342,7 +287,7 @@ export default function MusicHomePage(): JSX.Element {
       <section className="stream-shelf">
         <SectionHeader
           title="电台"
-          subtitle="24 小时不停播 · 公共直播流"
+          subtitle="电台频道"
           icon="radio"
           onMore={() => nav('/music/radio')}
         />
@@ -362,28 +307,21 @@ export default function MusicHomePage(): JSX.Element {
               key={card.label}
               type="button"
               onClick={() => nav(card.to)}
-              className={cx(
-                'stream-panel group relative flex min-h-[116px] flex-col overflow-hidden bg-gradient-to-br p-3.5 text-left transition hover:border-accent/35',
-                card.tint
-              )}
+              className="stream-panel group relative flex min-h-[100px] flex-col overflow-hidden p-3.5 text-left transition hover:border-accent/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-[6px] bg-accent/[0.11] text-accent-soft">
                 <Icon name={card.icon} size={16} />
               </span>
-              <p className="mt-3 text-[12.5px] font-semibold text-text-primary">{card.label}</p>
-              <p className="mt-0.5 text-[10px] text-text-tertiary">{card.value}</p>
-              <Icon
-                name="chevron-right"
-                size={14}
-                className="absolute right-3 top-3 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/55"
-              />
+              <p className="mt-3 text-[13px] font-semibold text-text-primary">{card.label}</p>
+              <p className="mt-0.5 text-[12px] text-text-tertiary">{card.value}</p>
+              <Icon name="chevron-right" size={15} className="absolute right-3 top-3 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/55" />
             </button>
           ))}
         </div>
       </section>
 
-      <p className="pb-3 pt-1 text-center text-[10px] leading-relaxed text-slate-600">
-        网易云官方榜单与公开试听由接口提供；电台由各电台提供直播流；本地音乐仅存储在你的设备上
+      <p className="pb-3 pt-1 text-center text-[12px] leading-relaxed text-text-tertiary">
+        在线曲目来自当前榜单来源，播放可用性以曲目与网络状态为准。
       </p>
 
       <CreatePlaylistDialog
@@ -433,16 +371,17 @@ function ContinueCard({
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-accent-soft">
+            <span className="text-[12px] font-medium text-accent-soft">
               {isCurrent ? '正在播放' : '继续聆听'}
             </span>
-            {isCurrent && playing && <Equalizer playing bars={3} className="h-2.5 text-accent-soft"/>}
+            {isCurrent && playing && <Equalizer playing bars={3} className="h-2.5 text-accent-soft" />}
           </div>
-              <p className="mt-0.5 truncate text-title font-semibold text-white">{track.title}</p>
-          <p className="truncate text-[10.5px] text-slate-400">
+          <p className="truncate text-[13px] font-semibold text-white">{track.title}</p>
+          <p className="truncate text-[12px] text-slate-400">
             {track.artist}
             {showProgress ? ` · ${formatTime(position)} / ${formatTime(duration)}` : ''}
           </p>
+
           {showProgress && (
             <div className="mt-1.5 flex items-center gap-2">
               <MusicSlider value={position} max={duration} onChange={seek} className="flex-1" />

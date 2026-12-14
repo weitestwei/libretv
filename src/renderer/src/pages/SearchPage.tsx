@@ -16,6 +16,14 @@ import { cx } from '../lib/utils'
 import { getTvNavigationEnabled } from '../lib/tvMode'
 
 const HOT_WORDS = ['哪吒之魔童闹海', '流浪地球2', '庆余年', '狂飙', '仙逆', '唐探1900', '碟中谍8', '封神第二部']
+const DISCOVER_CATEGORIES = [
+  { value: 'latest', label: '最新' },
+  { value: 'movie', label: '电影' },
+  { value: 'tv', label: '剧集' },
+  { value: 'variety', label: '综艺' },
+  { value: 'anime', label: '动漫' },
+  { value: 'doc', label: '纪录片' }
+] as const
 
 /** 进度快照节流窗口：窗口内只保留窗口末尾的最新快照，避免每个源回包都全量 setItems。 */
 const SNAPSHOT_THROTTLE_MS = 150
@@ -285,74 +293,99 @@ export default function SearchPage(): JSX.Element {
   }, [items])
 
   const okSources = stats.filter((s) => s.ok).length
+  const failedSources = stats.length - okSources
+  const allSourcesFailed = stats.length > 0 && okSources === 0
+  const noAvailableSources = stats.length === 0 && totalSources === 0
 
   return (
     <div className="stream-page">
-      <header className="mb-4">
-        <p className="stream-kicker mb-1">SEARCH</p>
-        <h1 className="stream-page-heading text-[23px] sm:!text-headline">全源搜索</h1>
+      <header className="mb-5">
+        <h1 className="stream-page-heading">影视搜索</h1>
+        <p className="mt-2 text-body text-text-tertiary">搜索已启用的内容源，结果按作品聚合显示。</p>
       </header>
-      <div className="sticky top-0 z-20 -mx-[var(--page-gutter)] border-b border-white/[0.08] bg-[#0c0d0e] px-[var(--page-gutter)] pb-3 pt-1">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+        className="sticky top-0 z-20 -mx-[var(--page-gutter)] border-b border-border-subtle bg-canvas/95 px-[var(--page-gutter)] pb-3 pt-1"
+      >
         <div className="flex items-center gap-2">
-          <div className="flex h-11 min-w-0 flex-1 items-center gap-2.5 border border-white/[0.12] bg-[#141516] px-3.5 shadow-elevation-1 transition-all duration-control ease-cinema focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/20 focus-within:shadow-elevation-2 sm:px-4">
-            <Icon name="search" size={16} className="text-accent-soft" />
+          <div className="stream-control flex h-12 min-w-0 flex-1 items-center gap-2.5 border border-border-default bg-surface px-3.5 shadow-elevation-1 transition-all duration-control ease-cinema focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/20 focus-within:shadow-elevation-2 sm:px-4">
+            <Icon name="search" size={17} className="shrink-0 text-accent-soft" />
             <input
               ref={inputRef}
+              data-app-search="video"
+              type="text"
+              aria-label="搜索影视内容"
+              autoComplete="off"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && submit()}
-              placeholder="输入片名、剧集、演员跨源聚合搜索（回车）"
+              placeholder="搜索片名、剧集或演员"
               enterKeyHint="search"
-              className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
+              className="!bg-transparent min-w-0 flex-1 border-0 p-0 text-body text-text-primary placeholder:text-text-disabled focus:outline-none"
             />
-            {input && <IconButton icon="close" label="清空" size={13} variant="ghost" onClick={() => setInput('')} />}
+            {input && (
+              <IconButton
+                icon="close"
+                label="清空搜索词"
+                size={14}
+                variant="ghost"
+                type="button"
+                className="h-11 w-11 min-h-11 min-w-11 rounded-control"
+                onClick={() => setInput('')}
+              />
+            )}
           </div>
           <button
-            onClick={() => submit()}
-            className="stream-control h-11 shrink-0 border border-accent/60 bg-accent px-5 text-sm font-semibold text-white transition hover:bg-accent-deep active:scale-[0.98]"
+            type="submit"
+            className="stream-control min-h-12 shrink-0 border border-accent bg-accent px-5 text-sm font-semibold text-ink-1000 transition hover:bg-accent-deep active:scale-[0.98]"
           >
             搜索
           </button>
         </div>
-      </div>
+      </form>
 
       {!searched && (
-        <div className="mt-5 space-y-6">
+        <div className="mt-5 space-y-4">
           {history.length > 0 && (
-            <section className="stream-shelf">
-              <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2">
-                <h2 className="flex items-center gap-2 text-title font-semibold text-white">
-                  <Icon name="clock" size={14} className="text-accent-soft" />
+            <section className="stream-panel p-4 sm:p-5" aria-labelledby="search-history-heading">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 id="search-history-heading" className="flex items-center gap-2 text-title font-semibold text-text-primary">
+                  <Icon name="clock" size={16} className="text-accent-soft" />
                   搜索历史
                 </h2>
                 <button
-                  className="text-xs text-slate-400 transition hover:text-accent-soft"
+                  type="button"
+                  className="stream-control min-h-11 shrink-0 px-3 text-caption text-text-tertiary transition hover:text-text-primary"
                   onClick={() => {
                     clearSearchHistory()
                     setHistory([])
                   }}
                 >
-                  清空
+                  清空历史
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
                 {history.map((h) => (
-                  <span
-                    key={h}
-                    className="group inline-flex min-h-9 items-center gap-1 border-b border-white/[0.12] py-1.5 pr-1.5 text-[12.5px] text-slate-300 transition hover:border-accent/50"
-                  >
-                    <button onClick={() => submit(h)} className="max-w-[200px] truncate hover:text-accent-soft">
+                  <span key={h} className="inline-flex min-h-11 items-center gap-1 rounded-control border border-border-subtle bg-surface pl-3 transition hover:border-accent/40">
+                    <button
+                      type="button"
+                      onClick={() => submit(h)}
+                      className="min-h-11 max-w-[200px] truncate py-2 text-body text-text-secondary hover:text-text-primary"
+                    >
                       {h}
                     </button>
                     <button
+                      type="button"
                       aria-label={`删除 ${h}`}
-                      className="flex h-5 w-5 items-center justify-center rounded-full text-slate-500 hover:bg-white/10 hover:text-slate-200"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-text-tertiary transition hover:bg-surface-raised hover:text-text-primary"
                       onClick={() => {
                         removeSearchHistory(h)
                         setHistory(getSearchHistory())
                       }}
                     >
-                      <Icon name="close" size={11} />
+                      <Icon name="close" size={13} />
                     </button>
                   </span>
                 ))}
@@ -360,39 +393,52 @@ export default function SearchPage(): JSX.Element {
             </section>
           )}
 
-          <section className="stream-shelf">
-            <h2 className="mb-3 flex items-center gap-2 border-b border-white/[0.08] pb-2 text-title font-semibold text-white">
-              <Icon name="flame" size={14} className="text-accent-soft" />
+          <section className="stream-panel p-4 sm:p-5" aria-labelledby="popular-searches-heading">
+            <h2 id="popular-searches-heading" className="mb-3 flex items-center gap-2 text-title font-semibold text-text-primary">
+              <Icon name="flame" size={16} className="text-accent-soft" />
               大家都在搜
             </h2>
             <div className="flex flex-wrap gap-2">
               {HOT_WORDS.map((k, idx) => (
                 <button
                   key={k}
+                  type="button"
                   onClick={() => submit(k)}
-                  className="inline-flex min-h-9 items-center gap-1.5 border-b border-white/[0.1] px-1.5 py-1.5 text-[12.5px] text-slate-300 transition hover:border-accent/55 hover:text-white"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-control border border-border-subtle bg-surface px-3 text-body text-text-secondary transition hover:border-accent/40 hover:text-text-primary"
                 >
-                  <span className="font-mono text-[10px] font-bold text-accent-soft/80">
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
+                  <span className="font-mono text-[11px] font-semibold text-accent-soft/80">{String(idx + 1).padStart(2, '0')}</span>
                   {k}
                 </button>
               ))}
             </div>
           </section>
 
-          <section className="flex flex-col justify-between gap-3 border-l-2 border-accent/70 bg-white/[0.025] px-4 py-3 sm:flex-row sm:items-center">
-            <div className="flex items-center justify-between gap-3">
+          <section className="stream-panel p-4 sm:p-5" aria-labelledby="discover-categories-heading">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-[13.5px] font-semibold text-white">浏览片库</p>
+                <h2 id="discover-categories-heading" className="text-title font-semibold text-text-primary">按分类浏览</h2>
+                <p className="mt-1 text-caption text-text-tertiary">从片库分类、年份、地区和语言中继续发现</p>
               </div>
               <button
+                type="button"
                 onClick={() => nav('/discover')}
-                className="stream-control flex shrink-0 items-center gap-1.5 border border-accent/50 bg-accent/10 px-3.5 text-xs font-medium text-accent-soft transition hover:bg-accent/20 hover:text-white"
+                className="stream-control min-h-11 shrink-0 border border-accent/40 bg-accent/10 px-3.5 text-caption font-medium text-accent-soft transition hover:bg-accent/20"
               >
-                <Icon name="compass" size={14} />
-                去发现
+                全部筛选
+                <Icon name="chevron-right" size={14} className="ml-1 inline" />
               </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {DISCOVER_CATEGORIES.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => nav(`/discover?cat=${item.value}`)}
+                  className="stream-control min-h-11 border border-border-subtle bg-surface px-4 text-body text-text-secondary transition hover:border-accent/40 hover:text-text-primary"
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           </section>
         </div>
@@ -400,18 +446,55 @@ export default function SearchPage(): JSX.Element {
 
       {loading && items.length === 0 && <PosterSkeleton count={12} className="mt-6" />}
 
-      {!loading && searched && error && (
-        <EmptyState text="搜索失败" detail={error} onRetry={() => submit(keyword)} icon="wifi" />
+      {!loading && searched && error && items.length > 0 && (
+        <div className="stream-panel mt-5 flex flex-wrap items-center justify-between gap-3 border border-warning/30 bg-warning/10 p-4 text-body text-text-secondary" role="status">
+          <p className="min-w-0 flex-1">搜索未能完整完成，已保留目前收到的结果。{error}</p>
+          <button
+            type="button"
+            className="stream-control min-h-11 shrink-0 border border-border-default bg-surface px-4 text-caption text-text-primary transition hover:border-accent/40"
+            onClick={() => submit(keyword)}
+          >
+            重试搜索
+          </button>
+        </div>
       )}
 
-      {!loading && searched && !error && items.length === 0 && (
+      {!loading && searched && items.length === 0 && (error || allSourcesFailed || noAvailableSources) && (
+        <EmptyState
+          text={noAvailableSources && !error ? '没有可用的内容源' : '内容源暂时无法响应'}
+          detail={
+            error ||
+            (allSourcesFailed
+              ? '当前启用的内容源均未能响应，请到「源管理」检查来源状态后重试。'
+              : '当前没有可用的内容源，请到「源管理」启用来源后重试。')
+          }
+          onRetry={() => submit(keyword)}
+          icon="wifi"
+          action={
+            <button
+              type="button"
+              className="stream-control min-h-11 border border-border-default bg-surface px-4 text-caption text-text-primary transition hover:border-accent/40"
+              onClick={() => nav('/discover')}
+            >
+              按分类浏览
+            </button>
+          }
+        />
+      )}
+
+      {!loading && searched && !error && !allSourcesFailed && !noAvailableSources && items.length === 0 && (
         <EmptyState
           text="没有找到相关影片"
-          detail="试试更短或更通用的关键词（如“流浪地球”），或检查「源管理」中是否有源被禁用。"
+          detail={
+            failedSources > 0
+              ? `已收到 ${okSources} 个内容源的响应，另有 ${failedSources} 个未响应。换个关键词或检查「源管理」。`
+              : '试试更短或更通用的关键词（如“流浪地球”），也可以按分类浏览。'
+          }
           icon="search"
           action={
             <button
-              className="stream-control border border-white/10 bg-white/[0.04] px-4 text-xs text-slate-200"
+              type="button"
+              className="stream-control min-h-11 border border-border-default bg-surface px-4 text-caption text-text-primary transition hover:border-accent/40"
               onClick={() => nav('/discover')}
             >
               按分类浏览
@@ -421,19 +504,20 @@ export default function SearchPage(): JSX.Element {
       )}
 
       {items.length > 0 && (
-        <div className="mt-5">
-          <div className="stream-panel mb-5 p-3 sm:p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex min-w-0 items-center gap-2 text-xs text-slate-400">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
-                <span>
-                  聚合到 <strong className="font-semibold text-white">{items.length}</strong> 部影片 ·{' '}
-                  {okSources}/{totalSources || stats.length} 个源响应
-                  {loading && <span role="status" className="text-accent-soft"> · 继续搜索其他源…</span>}
-                  {tookMs > 0 && <span className="text-slate-500"> · 最慢 {tookMs}ms</span>}
-                </span>
-              </p>
-              <div className="flex border border-white/[0.12] bg-[#141516] p-0.5">
+        <section className="mt-5" aria-label="搜索结果">
+          <div className="stream-panel mb-4 p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-title font-semibold text-text-primary">搜索结果</h2>
+                <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-caption text-text-tertiary" role="status" aria-live="polite">
+                  <span>已聚合 <strong className="font-semibold text-text-primary">{items.length}</strong> 部影片</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{okSources}/{totalSources || stats.length} 个源响应</span>
+                  {loading && <span className="text-accent-soft">· 正在汇总其他内容源</span>}
+                  {tookMs > 0 && <span>· 最慢 {tookMs} ms</span>}
+                </p>
+              </div>
+              <div className="flex rounded-control border border-border-default bg-surface p-1" role="group" aria-label="结果排序">
                 {[
                   { value: 'relevance', label: '相关度' },
                   { value: 'year', label: '年份' }
@@ -444,8 +528,8 @@ export default function SearchPage(): JSX.Element {
                     aria-pressed={sort === item.value}
                     onClick={() => setSort(item.value as SortMode)}
                     className={cx(
-                      'min-h-8 px-2.5 text-[11px] transition',
-                      sort === item.value ? 'bg-accent/20 font-medium text-white' : 'text-slate-400 hover:text-slate-200'
+                      'min-h-11 min-w-[76px] rounded-control px-3 text-caption transition',
+                      sort === item.value ? 'bg-accent/15 font-medium text-accent-soft' : 'text-text-tertiary hover:text-text-primary'
                     )}
                   >
                     {item.label}
@@ -455,7 +539,7 @@ export default function SearchPage(): JSX.Element {
             </div>
 
             {sourceOptions.length > 1 && (
-              <div className="no-scrollbar mt-3 flex gap-1 overflow-x-auto border-t border-white/[0.08] pt-3">
+              <div className="no-scrollbar mt-3 flex gap-1 overflow-x-auto border-t border-border-subtle pt-3" role="group" aria-label="按内容源筛选">
                 {sourceOptions.map((option) => (
                   <button
                     key={option.value}
@@ -463,14 +547,14 @@ export default function SearchPage(): JSX.Element {
                     aria-pressed={sourceFilter === option.value}
                     onClick={() => setSourceFilter(option.value)}
                     className={cx(
-                      'min-h-9 shrink-0 border-b-2 px-3 text-[11px] transition',
+                      'min-h-11 shrink-0 border-b-2 px-3 text-caption transition',
                       sourceFilter === option.value
-                        ? 'border-accent font-medium text-white'
-                        : 'border-transparent text-slate-400 hover:text-slate-200'
+                        ? 'border-accent font-medium text-text-primary'
+                        : 'border-transparent text-text-tertiary hover:text-text-primary'
                     )}
                   >
                     {option.label}
-                    <span className={cx('ml-1.5 tabular-nums', sourceFilter === option.value ? 'text-accent-soft' : 'text-slate-500')}>
+                    <span className={cx('ml-1.5 tabular-nums', sourceFilter === option.value ? 'text-accent-soft' : 'text-text-disabled')}>
                       {option.count}
                     </span>
                   </button>
@@ -494,26 +578,36 @@ export default function SearchPage(): JSX.Element {
           </div>
 
           {visible.length === 0 && (
-            <p className="py-10 text-center text-xs text-slate-500">该来源没有更多结果，切换其他来源试试</p>
+            <div className="stream-panel mt-4 flex flex-wrap items-center justify-center gap-3 p-4 text-center">
+              <p className="text-body text-text-tertiary">当前内容源没有匹配结果</p>
+              <button
+                type="button"
+                className="stream-control min-h-11 border border-border-default bg-surface px-4 text-caption text-text-primary transition hover:border-accent/40"
+                onClick={() => setSourceFilter('all')}
+              >
+                显示全部来源
+              </button>
+            </div>
           )}
 
-          <div className="flex h-20 items-center justify-center">
+          <div className="flex min-h-20 items-center justify-center">
             {hasMore || loading || loadingMore ? (
               <button
+                type="button"
                 onClick={() => void loadMore()}
                 disabled={loading || loadingMore}
                 className={cx(
-                  'stream-control border border-white/10 bg-white/[0.04] px-4 text-xs text-slate-200 transition hover:border-accent/40 hover:text-white',
+                  'stream-control min-h-11 border border-border-default bg-surface px-5 text-body text-text-secondary transition hover:border-accent/40 hover:text-text-primary',
                   (loading || loadingMore) && 'opacity-60'
                 )}
               >
                 {loading ? '搜索中…' : loadingMore ? '加载中…' : '加载更多'}
               </button>
             ) : (
-              <span className="text-[11px] text-slate-600">没有更多了</span>
+              <span className="text-caption text-text-disabled">没有更多结果</span>
             )}
           </div>
-        </div>
+        </section>
       )}
 
       <Sheet
@@ -532,12 +626,12 @@ export default function SearchPage(): JSX.Element {
                 setPick(null)
                 nav(`/detail/${s.sourceId}/${s.vod.vod_id}`)
               }}
-              className="flex min-h-12 items-center justify-between border-b border-white/[0.08] px-1 py-3 text-left transition hover:text-white last:border-0"
+              className="flex min-h-12 items-center justify-between gap-3 border-b border-border-subtle px-2 py-3 text-left transition hover:bg-surface-raised last:border-0"
             >
-              <span className="truncate text-[13px] font-medium text-slate-100">{s.sourceName}</span>
-                <span className="ml-3 shrink-0 px-2 py-0.5 text-[11px] text-slate-400">
-                {String(s.vod.vod_remarks ?? '高清')}
-              </span>
+              <span className="truncate text-body font-medium text-text-primary">{s.sourceName}</span>
+              {s.vod.vod_remarks != null && String(s.vod.vod_remarks).trim() !== '' && (
+                <span className="shrink-0 text-caption text-text-tertiary">{String(s.vod.vod_remarks).trim()}</span>
+              )}
             </button>
           ))}
         </div>

@@ -184,7 +184,7 @@ export default function FavoritesPage(): JSX.Element {
                       <span
                         className={
                           checked
-                            ? 'absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-sm bg-accent text-white'
+                            ? 'absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-sm bg-accent text-ink-1000'
                             : 'absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-sm bg-black/55 text-transparent ring-1 ring-white/40'
                         }
                       >
@@ -241,7 +241,7 @@ export default function FavoritesPage(): JSX.Element {
                   <span
                     className={
                       checked
-                        ? 'flex h-6 w-6 items-center justify-center rounded-full bg-accent text-white'
+                        ? 'flex h-6 w-6 items-center justify-center rounded-full bg-accent text-ink-1000'
                         : 'flex h-6 w-6 items-center justify-center rounded-full bg-white/[0.06] text-transparent ring-1 ring-white/20'
                     }
                   >

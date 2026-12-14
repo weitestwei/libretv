@@ -3,7 +3,7 @@
 export type AccentName = 'cinema' | 'blue' | 'cyan' | 'violet' | 'rose'
 
 export const ACCENTS: Array<{ id: AccentName; label: string; color: string }> = [
-  { id: 'cinema', label: '暖焰', color: '#e44c34' },
+  { id: 'cinema', label: '暖焰', color: '#c49652' },
   { id: 'blue', label: '星蓝', color: '#3b9dff' },
   { id: 'cyan', label: '青碧', color: '#22d3ee' },
   { id: 'violet', label: '暮紫', color: '#8b5cf6' },

@@ -11,7 +11,6 @@ import type {
 } from '@shared/types'
 import { normalizeTitle, parsePlaySources } from '@shared/vod'
 import { playbackSearchParams, recoverPlayback } from '@shared/playbackRecovery'
-import Poster from '../components/Poster'
 import PosterCard from '../components/ui/PosterCard'
 import Button from '../components/ui/Button'
 import IconButton from '../components/ui/IconButton'
@@ -24,12 +23,12 @@ import { Skeleton } from '../components/ui/Skeleton'
 import { useAppStore } from '../state/app'
 import { cx, formatTime } from '../lib/utils'
 import { isAndroid } from '../mobile/platform'
-import { useTvLayout } from '../lib/tvMode'
+import { recoverDetailResume } from '../lib/detailSelection'
+import { useArtworkShape } from '../lib/artwork'
 
 export default function DetailPage(): JSX.Element {
   const { sourceId = '', vodId = '' } = useParams()
   const nav = useNavigate()
-  const tvLayout = useTvLayout()
   const toast = useAppStore((s) => s.toastShow)
   const favorites = useAppStore((s) => s.favorites)
   const loadFavorites = useAppStore((s) => s.loadFavorites)
@@ -50,11 +49,20 @@ export default function DetailPage(): JSX.Element {
   const [altSources, setAltSources] = useState<AggregatedItem['sources']>([])
   const [altLoading, setAltLoading] = useState(false)
   const [altTried, setAltTried] = useState(false)
+  const [altError, setAltError] = useState('')
 
   const [related, setRelated] = useState<AggregatedItem[]>([])
   const [relatedLoading, setRelatedLoading] = useState(false)
   const [cachingEpisode, setCachingEpisode] = useState(false)
   const [cacheStatusText, setCacheStatusText] = useState('')
+  const artworkSrc = vod?.vod_pic ? String(vod.vod_pic) : ''
+  const {
+    shape: artworkShape,
+    ready: artworkReady,
+    failed: artworkFailed,
+    onLoad: onArtworkLoad,
+    onError: onArtworkError
+  } = useArtworkShape(artworkSrc)
 
   useEffect(() => {
     void loadFavorites()
@@ -70,9 +78,11 @@ export default function DetailPage(): JSX.Element {
     setResume(null)
     setLineIndex(0)
     setEpFilter('')
+    setExpanded(false)
     setSourceSheet(false)
     setAltSources([])
     setAltTried(false)
+    setAltError('')
     setRelated([])
 
     const load = async (): Promise<void> => {
@@ -87,9 +97,9 @@ export default function DetailPage(): JSX.Element {
         if (!detail) throw new Error('影片详情不存在，请刷新或切换来源。')
         setVod(detail)
         setSource(currentSource)
-        if (record && record.position > 5) {
+        if (rememberProgress && record && record.position > 5) {
           setResume(record)
-          const recovered = recoverPlayback(parsePlaySources(detail, currentSource?.api ?? ''), record, rememberProgress)
+          const recovered = recoverPlayback(parsePlaySources(detail, currentSource?.api ?? ''), record, true)
           if (recovered.ok) setLineIndex(recovered.lineIndex)
         }
       } catch (err) {
@@ -102,7 +112,7 @@ export default function DetailPage(): JSX.Element {
     return () => {
       disposed = true
     }
-  }, [sourceId, vodId, favKey])
+  }, [sourceId, vodId, favKey, rememberProgress])
 
   const lines: PlayLine[] = useMemo(() => {
     if (!vod) return []
@@ -112,8 +122,10 @@ export default function DetailPage(): JSX.Element {
   const isFav = favorites.some((f) => f.key === favKey)
 
   const currentLine = lines[lineIndex] ?? lines[0]
-  const recoveredResume = useMemo(() => resume ? recoverPlayback(lines, resume, rememberProgress) : null,
-    [lines, resume, rememberProgress])
+  const resumeTarget = useMemo(
+    () => recoverDetailResume(lines, resume, lineIndex, rememberProgress),
+    [lines, resume, lineIndex, rememberProgress]
+  )
   const realEpisodes = currentLine?.episodes ?? []
 
   const episodes = useMemo(() => {
@@ -167,11 +179,9 @@ export default function DetailPage(): JSX.Element {
   )
 
   const playResume = useCallback((): void => {
-    if (!resume || !vod) return
-    // Carry the original identity to PlayerPage, which revalidates it against fresh details.
-    // Do not relabel old progress with a fallback episode from a cached detail page.
-    nav(`/watch/${sourceId}/${vodId}?${playbackSearchParams(resume, rememberProgress)}`)
-  }, [resume, vod, nav, sourceId, vodId, rememberProgress])
+    if (!resumeTarget) return
+    play(resumeTarget.episodeIndex, resumeTarget.lineIndex, resumeTarget.position)
+  }, [resumeTarget, play])
 
   const cacheCurrentEpisode = useCallback(async (): Promise<void> => {
     const episode = realEpisodes[0]
@@ -228,26 +238,34 @@ export default function DetailPage(): JSX.Element {
     toast(added ? '已加入收藏' : '已取消收藏')
   }
 
-  const openSourceSwitch = async (): Promise<void> => {
-    setSourceSheet(true)
-    if (altTried || !vod) return
+  const loadAlternateSources = useCallback(async (): Promise<void> => {
+    if (!vod || altLoading) return
     setAltLoading(true)
+    setAltError('')
     try {
       const res = (await window.libretv.vod.searchPage({
         keyword: String(vod.vod_name),
         page: 1
       })) as SearchResponse
       const key = normalizeTitle(String(vod.vod_name))
-      const match =
-        res.items.find((item) => item.key === key) ??
-        res.items.find((item) => item.key.includes(key) || key.includes(item.key))
+      const match = key
+        ? res.items.find((item) => item.key === key) ??
+          res.items.find((item) => Boolean(item.key) && (item.key.includes(key) || key.includes(item.key)))
+        : undefined
       setAltSources(match?.sources ?? [])
     } catch (err) {
-      toast(`查找其他来源失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+      const message = err instanceof Error ? err.message : String(err)
+      setAltError(message)
+      toast(`查找其他来源失败：${message}`, 'error')
     } finally {
       setAltTried(true)
       setAltLoading(false)
     }
+  }, [altLoading, toast, vod])
+
+  const openSourceSwitch = (): void => {
+    setSourceSheet(true)
+    if (!altTried && !altLoading) void loadAlternateSources()
   }
 
   const switchSource = (item: AggregatedItem['sources'][number]): void => {
@@ -319,223 +337,159 @@ export default function DetailPage(): JSX.Element {
   if (!vod) return <EmptyState text="影片不存在" />
 
   const content = stripHtml(String(vod.vod_content ?? ''))
-  const resumeEp = recoveredResume?.ok
-    ? lines[recoveredResume.lineIndex]?.episodes[recoveredResume.episodeIndex]
-    : null
-  const resumePosition = recoveredResume?.ok ? recoveredResume.position : 0
-  const resumePercent = resume && resume.duration > 0 ? Math.min(100, (resumePosition / resume.duration) * 100) : 0
+  const resumePosition = resumeTarget?.position ?? 0
+  const canShowResumeProgress = Boolean(resumeTarget?.hasSavedProgress && resume && resume.duration > 0)
+  const resumePercent = canShowResumeProgress && resume
+    ? Math.min(100, (resumePosition / resume.duration) * 100)
+    : 0
+  const peopleSummary = [
+    ...splitPeople(String(vod.vod_director ?? '')),
+    ...splitPeople(String(vod.vod_actor ?? ''))
+  ]
+  const hasPeopleOrContent = peopleSummary.length > 0 || Boolean(content)
 
   return (
     <div className="stream-page relative">
-      {vod.vod_pic && (
-        <div className="detail-backdrop" aria-hidden="true">
-          <img src={String(vod.vod_pic)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
-        </div>
-      )}
       <div className="relative mb-5 flex items-center gap-1.5">
-        <IconButton icon="arrow-left" label="返回" variant="plain" onClick={() => nav(-1)} />
+        <IconButton icon="arrow-left" label="返回" variant="plain" className="h-11 w-11" onClick={() => nav(-1)} />
         <div className="flex-1" />
         <Button
           variant="secondary"
           size="sm"
+          className="min-h-11"
           icon={<Icon name="layers" size={14} />}
-          onClick={() => void openSourceSwitch()}
+          onClick={openSourceSwitch}
         >
           切换来源
         </Button>
       </div>
 
       <div className="relative">
-        <div className="detail-overview grid grid-cols-[112px_minmax(0,1fr)] items-start gap-4 sm:grid-cols-[minmax(176px,220px)_minmax(0,1fr)] sm:gap-7">
-          <Poster
-            src={vod.vod_pic ? String(vod.vod_pic) : undefined}
-            alt={String(vod.vod_name ?? '')}
-            className="aspect-[2/3] w-full rounded-md shadow-[0_24px_55px_rgba(0,0,0,0.55)] ring-1 ring-white/15"
-          />
-          <div className="detail-info min-w-0">
-            <p className="stream-kicker mb-1">影片详情</p>
-            <h1 className="max-w-4xl text-headline text-white sm:text-display">
-              {vod.vod_name}
-            </h1>
-            <div className="detail-meta mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-              {vod.vod_year && <Tag>{vod.vod_year}</Tag>}
-              {vod.type_name && <Tag color="accent">{vod.type_name}</Tag>}
-              {vod.vod_area && <Tag>{vod.vod_area}</Tag>}
-              {vod.vod_lang && <Tag>{vod.vod_lang}</Tag>}
-              {vod.vod_remarks && <Tag color="amber">{vod.vod_remarks}</Tag>}
-              <span className="flex items-center gap-1 text-slate-400">
-                <Icon name="database" size={11} />
-                {source?.name ?? '未知源'}
-              </span>
+        <section className={cx('detail-hero', artworkShape === 'portrait' && 'detail-hero-portrait')}>
+          {artworkSrc && (
+            <div className="detail-backdrop" aria-hidden="true">
+              <img
+                key={artworkSrc}
+                src={artworkSrc}
+                alt=""
+                loading="eager"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                style={{ opacity: artworkReady && !artworkFailed ? undefined : 0 }}
+                onLoad={onArtworkLoad}
+                onError={onArtworkError}
+              />
             </div>
-
-            <div className="mt-3 space-y-0.5 text-[12.5px] leading-relaxed text-slate-400">
-              {vod.vod_director && (
-                <p>
-                  导演：
-                  {splitPeople(String(vod.vod_director)).map((name, index) => (
-                    <span key={`${name}-${index}`}>
-                      {index > 0 && <span className="text-slate-600"> / </span>}
-                      <button
-                        type="button"
-                        className="text-slate-200 underline decoration-slate-600 underline-offset-2 transition hover:text-accent-soft hover:decoration-accent"
-                        onClick={() => nav(`/search?q=${encodeURIComponent(name)}`)}
-                      >
-                        {name}
-                      </button>
-                    </span>
-                  ))}
+          )}
+          <div className="detail-overview">
+            <div className="detail-info min-w-0">
+              <div className="hero-heading min-w-0">
+                <p className="stream-kicker mb-1">
+                  影片详情{source?.name && <span className="text-slate-300/80"> · {source.name}</span>}
                 </p>
-              )}
-              {vod.vod_actor && (
-                <p>
-                  主演：
-                  {splitPeople(String(vod.vod_actor)).slice(0, 8).map((name, index) => (
-                    <span key={`${name}-${index}`}>
-                      {index > 0 && <span className="text-slate-600"> / </span>}
-                      <button
-                        type="button"
-                        className="text-slate-200 underline decoration-slate-600 underline-offset-2 transition hover:text-accent-soft hover:decoration-accent"
-                        onClick={() => nav(`/search?q=${encodeURIComponent(name)}`)}
-                      >
-                        {name}
-                      </button>
-                    </span>
-                  ))}
-                </p>
-              )}
-            </div>
-
-            {content && (
-              <div className="mt-3">
-                <p
-                  className={cx(
-                    'text-body text-slate-400',
-                    !expanded && 'line-clamp-3'
-                  )}
-                >
-                  {content}
-                </p>
-                {content.length > 90 && (
-                  <button
-                    className="mt-1 text-[11.5px] font-medium text-accent-soft transition hover:text-white"
-                    onClick={() => setExpanded((v) => !v)}
-                  >
-                    {expanded ? '收起' : '展开全部'}
-                  </button>
-                )}
+                <h1 className="max-w-4xl text-headline text-white sm:text-display">
+                  {vod.vod_name}
+                </h1>
+                <div className="detail-meta mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                  {vod.vod_year && <Tag>{vod.vod_year}</Tag>}
+                  {vod.type_name && <Tag color="accent">{vod.type_name}</Tag>}
+                  {vod.vod_remarks && <Tag color="amber">{vod.vod_remarks}</Tag>}
+                </div>
               </div>
-            )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {resume && resumeEp ? (
-                <>
-                  <Button
-                    size="lg"
-                    icon={<Icon name="play" size={15} />}
-                    onClick={playResume}
-                    className="min-w-[156px]"
-                    data-tv-autofocus="true"
-                  >
-                    <span className="flex flex-col items-start leading-tight">
-                      <span>继续观看</span>
-                      <span className="text-[10.5px] font-normal text-white/75">
-                        {resumeEp.name} · {formatTime(resumePosition)}
-                      </span>
-                    </span>
-                  </Button>
-                  <Button
-                    size="lg"
-                    variant="secondary"
-                    icon={<Icon name="refresh" size={14} />}
-                    onClick={() => {
-                      if (realEpisodes[0]) play(0, lineIndex, 0)
-                      else toast('该影片没有可用的播放地址', 'error')
-                    }}
-                  >
-                    从头播放
-                  </Button>
-                </>
-              ) : (
+              <div className="hero-actions mt-4 flex flex-wrap items-center gap-2">
                 <Button
                   size="lg"
                   icon={<Icon name="play" size={15} />}
-                  data-tv-autofocus="true"
-                  onClick={() => {
-                    if (realEpisodes[0]) play(0, lineIndex, 0)
-                    else toast('该影片没有可用的播放地址', 'error')
-                  }}
-                >
-                  立即播放
-                </Button>
-              )}
-              <Button
-                  size="md"
-                  variant={isFav ? 'soft' : 'secondary'}
-                icon={<Icon name={isFav ? 'star-filled' : 'star'} size={15} />}
-                onClick={() => void toggleFav()}
-              >
-                {isFav ? '已收藏' : '收藏'}
-              </Button>
-              {!isAndroid && (
-                <Button
-                  size="md"
-                  variant="secondary"
-                  icon={<Icon name="download" size={15} />}
-                  loading={cachingEpisode}
+                  onClick={resumeTarget ? playResume : () => play(0, lineIndex, 0)}
                   disabled={realEpisodes.length === 0}
-                  onClick={() => void cacheCurrentEpisode()}
+                  className="min-h-11 min-w-[min(10rem,100%)] max-w-full"
+                  data-tv-autofocus="true"
                 >
-                  加入缓存
+                  <span className="flex min-w-0 flex-col items-start leading-tight">
+                    <span>{resumeTarget ? '继续观看' : realEpisodes.length > 0 ? '立即播放' : '暂无可播放剧集'}</span>
+                    {resumeTarget && (
+                      <span className="detail-resume-subtitle max-w-full truncate text-[10.5px] font-normal text-white/75">
+                        {resumeTarget.episodeName}{resumeTarget.hasSavedProgress ? ` · ${formatTime(resumePosition)}` : ' · 从本线路开头播放'}
+                      </span>
+                    )}
+                  </span>
                 </Button>
+                <Button
+                  size="lg"
+                  variant={isFav ? 'soft' : 'secondary'}
+                  icon={<Icon name={isFav ? 'star-filled' : 'star'} size={15} />}
+                  onClick={() => void toggleFav()}
+                  className="min-h-11"
+                >
+                  {isFav ? '已收藏' : '收藏'}
+                </Button>
+                {!isAndroid && (
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    icon={<Icon name="download" size={15} />}
+                    loading={cachingEpisode}
+                    disabled={realEpisodes.length === 0}
+                    onClick={() => void cacheCurrentEpisode()}
+                    className="min-h-11"
+                  >
+                    加入缓存
+                  </Button>
+                )}
+              </div>
+
+              {cacheStatusText && (
+                <p className="mt-3 break-words text-xs text-slate-300" role="status">
+                  {cacheStatusText}{' '}
+                  <button type="button" className="inline-flex min-h-11 items-center text-accent-soft hover:text-white" onClick={() => nav('/downloads')}>
+                    查看下载与缓存
+                  </button>
+                </p>
+              )}
+
+              {resumeTarget?.notice && rememberProgress && (
+                <p className="mt-3 text-xs text-amber-300" role="status">{resumeTarget.notice}</p>
+              )}
+              {rememberProgress && resume && !resumeTarget && realEpisodes.length > 0 && (
+                <p className="mt-3 text-xs text-amber-200/90" role="status">
+                  当前线路无法唯一匹配上次观看的集名，已隐藏续看进度；请从选集手动播放。
+                </p>
+              )}
+              {canShowResumeProgress && resume && (
+                <div className="mt-3.5 max-w-md">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-300">
+                    <span>上次看到 {formatTime(resumePosition)} / {formatTime(resume.duration)}</span>
+                    <span className="font-mono text-accent-soft">{Math.round(resumePercent)}%</span>
+                  </div>
+                  <ProgressBar value={resumePercent} height={4} />
+                </div>
               )}
             </div>
-
-            {cacheStatusText && (
-              <p className="mt-3 text-xs text-slate-400" role="status">
-                {cacheStatusText}{' '}
-                <button type="button" className="text-accent-soft hover:text-white" onClick={() => nav('/downloads')}>
-                  查看下载与缓存
-                </button>
-              </p>
-            )}
-
-            {recoveredResume?.ok && recoveredResume.notice && (
-              <p className="mt-3 text-xs text-amber-300" role="status">{recoveredResume.notice}</p>
-            )}
-            {resume && resumePosition > 0 && resume.duration > 0 && (
-              <div className="mt-3.5 max-w-md">
-                <div className="mb-1.5 flex items-center justify-between text-[10.5px] text-slate-400">
-                  <span>
-                    上次看到 {formatTime(resumePosition)} / {formatTime(resume.duration)}
-                  </span>
-                  <span className="font-mono text-accent-soft">{Math.round(resumePercent)}%</span>
-                </div>
-                <ProgressBar value={resumePercent} height={4} />
+            {artworkShape === 'portrait' && (
+              <div className="detail-hero-art" aria-hidden="true">
+                <img
+                  src={artworkSrc}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  style={{ opacity: artworkReady && !artworkFailed ? undefined : 0 }}
+                />
               </div>
             )}
           </div>
-        </div>
+        </section>
 
         {/* 线路 + 剧集 */}
         {lines.length > 0 ? (
           <div className="mt-8">
             <div className="stream-shelf">
-              <div className="stream-shelf-heading flex-wrap">
-                <div className="min-w-0">
-                  <h2 className="stream-shelf-title flex items-center gap-2">
-                    <Icon name="layers" size={16} className="text-accent-soft" />
-                    播放线路
-                  </h2>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<Icon name="layers" size={13} />}
-                  onClick={() => void openSourceSwitch()}
-                >
-                  查找其他源
-                </Button>
+              <div className="stream-shelf-heading">
+                <h2 className="stream-shelf-title flex items-center gap-2">
+                  <Icon name="layers" size={16} className="text-accent-soft" />
+                  播放线路
+                </h2>
               </div>
 
               <div className="detail-lines grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -544,21 +498,22 @@ export default function DetailPage(): JSX.Element {
                   return (
                     <button
                       key={`${line.name}-${i}`}
+                      aria-pressed={active}
                       onClick={() => {
                         setLineIndex(i)
                         setEpFilter('')
                       }}
                       className={cx(
-                        'group relative min-h-10 overflow-hidden border-b px-2 py-2 text-left shadow-elevation-1 transition-all duration-panel ease-cinema hover:shadow-elevation-2',
+                        'group relative flex min-h-14 min-w-0 flex-col justify-center overflow-hidden rounded-2xl border px-3 py-2.5 text-left shadow-elevation-1 transition-all duration-panel ease-cinema hover:shadow-elevation-2',
                         active
-                          ? 'border-accent bg-accent/[0.08]'
-                          : 'border-white/[0.1] hover:border-white/[0.25] hover:bg-white/[0.025]'
+                          ? 'border-accent/70 bg-accent/[0.1] ring-1 ring-accent/25'
+                          : 'border-white/[0.1] bg-white/[0.025] hover:border-white/[0.25] hover:bg-white/[0.055]'
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={cx(
-                            'truncate text-[12px] font-medium',
+                            'min-w-0 flex-1 break-words text-[13px] font-medium leading-snug',
                             active ? 'text-white' : 'text-slate-200'
                           )}
                         >
@@ -574,7 +529,7 @@ export default function DetailPage(): JSX.Element {
                         </span>
                       </div>
                       <p className={cx('mt-0.5 truncate text-[10px]', active ? 'text-accent-soft' : 'text-slate-500')}>
-                        {active ? '当前线路' : '切换线路'}
+                        {active ? '当前选择' : '切换到此线路'}
                       </p>
                     </button>
                   )
@@ -583,52 +538,53 @@ export default function DetailPage(): JSX.Element {
             </div>
 
             <div className="detail-episode-toolbar mt-4 flex flex-wrap items-center gap-2 border-y border-white/[0.08] py-2.5">
-              <div className="flex h-9 min-w-[160px] flex-1 items-center gap-2 border border-white/[0.12] bg-[#141516] px-3 transition focus-within:border-accent/55 focus-within:ring-2 focus-within:ring-accent/15 sm:max-w-[260px]">
-                <Icon name="search" size={13} className="text-slate-500" />
+              <div className="flex min-h-11 min-w-[160px] flex-1 items-center gap-2 rounded-xl border border-white/[0.12] bg-[#141516] px-3 transition focus-within:border-accent/55 focus-within:ring-2 focus-within:ring-accent/15 sm:max-w-[300px]">
+                <Icon name="search" size={14} className="shrink-0 text-slate-400" />
                 <input
                   value={epFilter}
                   onChange={(e) => setEpFilter(e.target.value)}
                   placeholder="搜索剧集"
-                  className="min-w-0 flex-1 bg-transparent text-[12px] text-slate-200 placeholder:text-slate-600 focus:outline-none"
+                  aria-label="搜索剧集"
+                  className="min-w-0 flex-1 bg-transparent text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none"
                 />
                 {epFilter && (
-                  <IconButton icon="close" label="清空" size={11} variant="ghost" className="h-6 w-6" onClick={() => setEpFilter('')} />
+                  <IconButton icon="close" label="清空" size={12} variant="ghost" className="h-11 w-11" onClick={() => setEpFilter('')} />
                 )}
               </div>
-              <span className="px-2 py-1 text-[11px] tabular-nums text-slate-300">
+              <span className="px-1 py-1 text-xs tabular-nums text-slate-300">
                 共 {realEpisodes.length} 集
               </span>
               <div className="flex-1" />
               <button
+                type="button"
                 onClick={() => setReverse((r) => !r)}
-                className="stream-control flex h-9 items-center gap-1.5 border border-white/[0.12] bg-white/[0.035] px-3 text-[11.5px] text-slate-200 transition hover:border-accent/40 hover:bg-white/[0.07] hover:text-white"
+                className="stream-control flex min-h-11 items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.035] px-3 text-xs text-slate-200 transition hover:border-accent/40 hover:bg-white/[0.07] hover:text-white"
               >
-                <Icon name={reverse ? 'arrow-up' : 'arrow-down'} size={12} />
+                <Icon name={reverse ? 'arrow-up' : 'arrow-down'} size={13} />
                 {reverse ? '正序' : '倒序'}
               </button>
             </div>
 
-            <div className="detail-episodes mt-3 grid grid-cols-3 gap-px border border-white/[0.1] bg-white/[0.1] sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
+            <div className="detail-episodes mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
               {episodes.map(({ ep, realIndex }) => {
-                const isCurrent =
-                  Boolean(resume) &&
-                  (resume?.lineIndex ?? 0) === lineIndex &&
-                  resume?.episodeIndex === realIndex
+                const isCurrent = resumeTarget?.lineIndex === lineIndex && resumeTarget.episodeIndex === realIndex
                 return (
                   <button
                     key={`${ep.name}-${realIndex}`}
+                    type="button"
                     onClick={() => play(realIndex)}
-                    title={ep.url}
+                    title={ep.name}
+                    aria-current={isCurrent ? 'true' : undefined}
                     className={cx(
-                      'group flex min-h-10 min-w-0 items-center gap-1.5 bg-[#141516] px-2 py-2 text-left transition sm:px-2.5',
+                      'group flex min-h-12 min-w-0 items-start gap-2 rounded-xl border px-3 py-2.5 text-left transition hover:border-white/25 hover:bg-white/[0.055]',
                       isCurrent
-                        ? 'bg-accent/[0.16] text-accent-soft ring-1 ring-inset ring-accent/50'
-                        : 'text-slate-200 hover:bg-[#202122] hover:text-white'
+                        ? 'border-accent/55 bg-accent/[0.12] text-accent-soft ring-1 ring-inset ring-accent/30'
+                        : 'border-white/[0.1] bg-[#141516] text-slate-200'
                     )}
                   >
-                    <span className="min-w-0 flex-1 truncate text-[11px] font-medium leading-tight sm:text-xs">{ep.name}</span>
-                    {isCurrent && resume && (
-                      <span className="shrink-0 font-mono text-[9px] text-accent-soft">{formatTime(resumePosition)}</span>
+                    <span className="min-w-0 flex-1 break-words text-sm font-medium leading-snug [overflow-wrap:anywhere]">{ep.name}</span>
+                    {isCurrent && resumeTarget?.hasSavedProgress && resumePosition > 0 && (
+                      <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-accent-soft">{formatTime(resumePosition)}</span>
                     )}
                   </button>
                 )
@@ -642,6 +598,68 @@ export default function DetailPage(): JSX.Element {
           <div className="stream-panel mt-8 border-l-2 border-l-accent/60 p-4 text-sm text-slate-300">
             该来源没有返回播放地址。可以点上方「切换来源」试试其他源，或到「源管理」启用更多源。
           </div>
+        )}
+
+        {hasPeopleOrContent && (
+          <section className="mt-5 overflow-hidden rounded-2xl border border-white/[0.1] bg-white/[0.025]">
+            <button
+              type="button"
+              className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-white/[0.04]"
+              aria-expanded={expanded}
+              aria-controls="detail-extra-info"
+              onClick={() => setExpanded((value) => !value)}
+            >
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-slate-100">演职人员与简介</span>
+                <span className="mt-0.5 block text-xs text-slate-400">按需展开作品信息</span>
+              </span>
+              <Icon name={expanded ? 'arrow-up' : 'arrow-down'} size={15} className="shrink-0 text-slate-400" />
+            </button>
+            {expanded && (
+              <div id="detail-extra-info" className="space-y-4 border-t border-white/[0.08] px-4 py-4">
+                {vod.vod_director && (
+                  <div className="grid gap-1 sm:grid-cols-[72px_minmax(0,1fr)] sm:gap-3">
+                    <span className="pt-1 text-sm font-medium text-slate-400">导演</span>
+                    <div className="flex min-w-0 flex-wrap gap-x-1 gap-y-0.5">
+                      {splitPeople(String(vod.vod_director)).map((name, index) => (
+                        <button
+                          key={`director-${name}-${index}`}
+                          type="button"
+                          className="inline-flex min-h-11 max-w-full items-center break-words text-left text-sm text-slate-200 underline decoration-slate-600 underline-offset-2 transition hover:text-accent-soft hover:decoration-accent"
+                          onClick={() => nav(`/search?q=${encodeURIComponent(name)}`)}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {vod.vod_actor && (
+                  <div className="grid gap-1 sm:grid-cols-[72px_minmax(0,1fr)] sm:gap-3">
+                    <span className="pt-1 text-sm font-medium text-slate-400">主演</span>
+                    <div className="flex min-w-0 flex-wrap gap-x-1 gap-y-0.5">
+                      {splitPeople(String(vod.vod_actor)).map((name, index) => (
+                        <button
+                          key={`actor-${name}-${index}`}
+                          type="button"
+                          className="inline-flex min-h-11 max-w-full items-center break-words text-left text-sm text-slate-200 underline decoration-slate-600 underline-offset-2 transition hover:text-accent-soft hover:decoration-accent"
+                          onClick={() => nav(`/search?q=${encodeURIComponent(name)}`)}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {content && (
+                  <div>
+                    <h3 className="mb-1 text-sm font-medium text-slate-300">简介</h3>
+                    <p className="break-words whitespace-pre-line text-sm leading-relaxed text-slate-300 [overflow-wrap:anywhere]">{content}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
         )}
 
         {/* 相关推荐 */}
@@ -676,37 +694,6 @@ export default function DetailPage(): JSX.Element {
           </section>
         )}
 
-        {isAndroid && !tvLayout && (
-          <div
-            className="sticky bottom-0 z-30 -mx-[var(--page-gutter)] mt-6 border-t border-white/[0.1] bg-[#0c0d0e] px-[var(--page-gutter)] pt-3"
-            style={{ paddingBottom: 'calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 12px)' }}
-          >
-            <div className="flex items-center gap-2">
-              <Button
-                size="lg"
-                className="flex-1"
-                icon={<Icon name="play" size={15} />}
-                data-tv-autofocus="true"
-                onClick={() => {
-                  if (resume && resumeEp) playResume()
-                  else if (realEpisodes[0]) play(0)
-                  else toast('该影片没有可用的播放地址', 'error')
-                }}
-              >
-                {resume && resumeEp
-                  ? `继续观看 ${resumeEp.name} · ${formatTime(resumePosition)}`
-                  : '立即播放'}
-              </Button>
-              <IconButton
-                icon={isFav ? 'star-filled' : 'star'}
-                label={isFav ? '取消收藏' : '收藏'}
-                variant="soft"
-                className={`h-11 w-11 ${isFav ? 'text-amber-400 ring-amber-400/30' : ''}`}
-                onClick={() => void toggleFav()}
-              />
-            </div>
-          </div>
-        )}
       </div>
 
       <Sheet
@@ -739,23 +726,54 @@ export default function DetailPage(): JSX.Element {
               .map((s) => (
                 <button
                   key={s.sourceId}
+                  type="button"
                   onClick={() => switchSource(s)}
-                  className="flex min-h-12 items-center justify-between border-b border-white/[0.08] px-2 py-2 text-left transition hover:bg-white/[0.04] last:border-0"
+                  className="flex min-h-12 items-center justify-between gap-3 border-b border-white/[0.08] px-2 py-2 text-left transition hover:bg-white/[0.04] last:border-0"
                 >
-                  <span className="flex items-center gap-2.5">
-                    <span className="flex h-8 w-8 items-center justify-center text-slate-400">
+                  <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center text-slate-400">
                       <Icon name="layers" size={14} />
                     </span>
-                    <span className="text-[13px] text-slate-200">{s.sourceName}</span>
+                    <span className="min-w-0 break-words text-sm font-medium text-slate-200 [overflow-wrap:anywhere]">{s.sourceName}</span>
                   </span>
-                  <span className="text-[11px] text-slate-500">{String(s.vod.vod_remarks ?? '高清')}</span>
+                  {s.vod.vod_remarks && <span className="shrink-0 text-xs text-slate-400">{String(s.vod.vod_remarks)}</span>}
                 </button>
               ))}
 
-          {!altLoading && altTried && altSources.filter((s) => s.sourceId !== sourceId).length === 0 && (
-            <p className="py-6 text-center text-xs text-slate-500">
-              其他启用的源里没有找到同名影片，可以到「源管理」添加更多源。
-            </p>
+          {!altLoading && altError && (
+            <div className="space-y-3 px-3 py-5 text-center" role="alert">
+              <p className="break-words text-sm text-amber-200">查找来源失败：{altError}</p>
+              <Button
+                type="button"
+                size="md"
+                variant="secondary"
+                className="min-h-11"
+                icon={<Icon name="refresh" size={14} />}
+                onClick={() => void loadAlternateSources()}
+              >
+                重试查找
+              </Button>
+            </div>
+          )}
+
+          {!altLoading && !altError && altTried && altSources.filter((s) => s.sourceId !== sourceId).length === 0 && (
+            <div className="flex flex-col items-center gap-3 px-3 py-6 text-center">
+              <p className="break-words text-sm text-slate-400">
+                其他已启用的源里没有找到同名影片，可以添加来源后重试。
+              </p>
+              <Button
+                type="button"
+                size="md"
+                variant="secondary"
+                className="min-h-11"
+                onClick={() => {
+                  setSourceSheet(false)
+                  nav('/sources')
+                }}
+              >
+                前往源管理
+              </Button>
+            </div>
           )}
         </div>
       </Sheet>

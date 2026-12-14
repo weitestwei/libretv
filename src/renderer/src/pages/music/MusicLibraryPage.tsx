@@ -53,7 +53,6 @@ export default function MusicLibraryPage({ initialTab = 'songs' }: Props): JSX.E
   const [createOpen, setCreateOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const focusedRef = useRef(false)
 
   useEffect(() => {
     init()
@@ -69,8 +68,7 @@ export default function MusicLibraryPage({ initialTab = 'songs' }: Props): JSX.E
   }, [queryTab, initialTab])
 
   useEffect(() => {
-    if (searchParams.get('focus') !== '1' || focusedRef.current) return
-    focusedRef.current = true
+    if (!searchParams.has('focus')) return
     const timer = window.setTimeout(() => {
       searchInputRef.current?.focus()
       searchInputRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -87,7 +85,8 @@ export default function MusicLibraryPage({ initialTab = 'songs' }: Props): JSX.E
     }
     const params: Record<string, string> = {}
     if (next !== 'songs') params.tab = next
-    if (searchParams.get('focus') === '1') params.focus = '1'
+    const focus = searchParams.get('focus')
+    if (focus) params.focus = focus
     setSearchParams(params, { replace: true })
   }
 

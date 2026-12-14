@@ -238,8 +238,10 @@ export default function LivePage(): JSX.Element {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
           <button
+            type="button"
+            aria-pressed={favOnly}
             className={cx(
-              'live-group-btn mb-1.5 flex min-h-10 w-full items-center justify-between rounded-md px-3 py-2 text-left text-[12.5px] transition',
+              'live-group-btn mb-1.5 flex min-h-11 w-full items-center justify-between rounded-md px-3 py-2 text-left text-[13px] transition',
               favOnly
                 ? 'border border-amber-400/30 bg-amber-400/10 font-medium text-amber-200'
                 : 'border border-transparent text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
@@ -250,7 +252,8 @@ export default function LivePage(): JSX.Element {
               <Icon name="star" size={13} className="text-amber-300" />
               收藏频道
             </span>
-            <span className="rounded-full bg-white/[0.05] px-1.5 py-0.5 text-[10px] tabular-nums text-slate-400">
+              <span className="ml-2 shrink-0 rounded-full bg-white/[0.05] px-2 py-0.5 text-[12px] tabular-nums text-slate-400">
+
               {liveFavorites.length}
             </span>
           </button>
@@ -259,8 +262,10 @@ export default function LivePage(): JSX.Element {
             return (
               <button
                 key={g.name}
+                type="button"
+                aria-pressed={active}
                 className={cx(
-                  'live-group-btn mb-0.5 flex min-h-10 w-full items-center justify-between rounded-md px-3 py-2 text-left text-[12.5px] transition',
+                  'live-group-btn mb-0.5 flex min-h-11 w-full items-center justify-between rounded-md px-3 py-2 text-left text-[13px] transition',
                   active
                     ? 'border border-accent/35 bg-accent/[0.12] font-medium text-white'
                     : 'border border-transparent text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
@@ -284,7 +289,7 @@ export default function LivePage(): JSX.Element {
           })}
         </div>
         <button
-          className="m-2.5 flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-border-subtle bg-surface py-2.5 text-[12px] font-medium text-slate-300 transition hover:border-accent/30 hover:bg-surface-raised hover:text-white"
+          className="m-2.5 flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border-subtle bg-surface py-2.5 text-[13px] font-medium text-slate-300 transition hover:border-accent/30 hover:bg-surface-raised hover:text-white"
           onClick={() => setAddOpen(true)}
         >
           <Icon name="plus" size={13} />
@@ -296,9 +301,10 @@ export default function LivePage(): JSX.Element {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="shrink-0 border-b border-border-subtle px-4 py-3.5 sm:px-5">
           <div className="live-toolbar flex items-center gap-2">
-            <div className="stream-control flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-md border border-border-subtle bg-surface px-3.5 transition focus-within:border-accent/50 focus-within:ring-2 focus-within:ring-accent/15">
+            <div className="stream-control flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md border border-border-subtle bg-surface px-3.5 transition focus-within:border-accent/50 focus-within:ring-2 focus-within:ring-accent/15">
               <Icon name="search" size={14} className="text-slate-500" />
               <input
+                aria-label="搜索直播频道"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="搜索频道名称…"
@@ -313,9 +319,11 @@ export default function LivePage(): JSX.Element {
           {/* 移动端分组 chips */}
           <div className="no-scrollbar -mx-1 mt-2.5 flex gap-1.5 overflow-x-auto px-1 md:hidden">
             <button
+              type="button"
+              aria-pressed={favOnly}
               onClick={() => setFavOnly((v) => !v)}
               className={cx(
-                'live-group-btn min-h-10 shrink-0 rounded-md px-3 py-1.5 text-[11.5px] transition',
+                'live-group-btn min-h-11 shrink-0 rounded-md px-3 py-1.5 text-[12px] transition',
                 favOnly
                   ? 'border border-amber-400/35 bg-amber-400/15 font-medium text-amber-200'
                   : 'border border-white/[0.06] bg-white/[0.04] text-slate-400'
@@ -326,32 +334,33 @@ export default function LivePage(): JSX.Element {
             {groupNames.map((g) => (
               <button
                 key={g.name}
+                type="button"
+                aria-pressed={g.name === currentGroup && !favOnly}
                 onClick={() => {
                   setCurrentGroup(g.name)
                   setFavOnly(false)
                 }}
                 className={cx(
-                  'live-group-btn min-h-10 shrink-0 rounded-md px-3 py-1.5 text-[11.5px] transition',
+                  'live-group-btn min-h-11 shrink-0 rounded-md px-3 py-1.5 text-[12px] transition',
                   g.name === currentGroup && !favOnly
                     ? 'border border-accent/40 bg-accent/20 font-medium text-white'
                     : 'border border-white/[0.06] bg-white/[0.04] text-slate-400'
                 )}
               >
                 {g.name}
-                <span className="ml-1 text-[9.5px] opacity-60">{g.count}</span>
+                <span className="ml-1 text-[12px] opacity-70">{g.count}</span>
               </button>
             ))}
           </div>
 
-          <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
-            <span className="flex items-center gap-1.5">
-              <span className="live-dot h-1.5 w-1.5" />
-              {currentGroup}
-              {favOnly ? ' · 收藏' : ''} · {merged.length} 个频道
+          <div className="mt-2.5 flex items-center justify-between gap-3 text-[12px] text-text-secondary">
+            <span className="flex min-w-0 items-center gap-1.5 truncate">
+              <Icon name="tv" size={14} className="shrink-0 text-text-tertiary" />
+              {loading ? '正在加载频道…' : `${favOnly ? '收藏频道' : currentGroup} · ${merged.length} 个频道`}
             </span>
             {sourcesWithErrors.length > 0 && (
               <span
-                className="truncate text-red-400/80"
+                className="shrink-0 truncate text-[12px] text-rose-300/90"
                 title={sourcesWithErrors.map((g) => `${g.sourceName}: ${g.error}`).join('\n')}
               >
                 {sourcesWithErrors.length} 个订阅加载失败
@@ -393,35 +402,6 @@ export default function LivePage(): JSX.Element {
             />
           ) : (
             <>
-              {/* LIVE 焦点横幅 */}
-              {!favOnly && !keyword && currentGroup === '全部' && merged.length > 0 && (
-                <div className="stream-panel relative mb-4 overflow-hidden border-accent/25 p-4 shadow-elevation-1 sm:p-5">
-                  <div className="hidden" />
-                  <div className="relative flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <span className="inline-flex items-center gap-1.5 rounded-sm border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-accent-soft">
-                        <span className="live-dot" />
-                        LIVE · 正在直播
-                      </span>
-                      <p className="mt-2 truncate text-title font-bold tracking-tight text-white sm:text-headline">
-                        {merged[0].name}
-                      </p>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                        {merged[0].group} · {merged[0].entries.length} 个源可切 · 共 {merged.length} 个直播频道就绪
-                      </p>
-                    </div>
-                    <Button
-                      size="md"
-                      icon={<Icon name="play" size={13} />}
-                      onClick={() => openChannel(merged[0])}
-                      className="shrink-0"
-                    >
-                      立即观看
-                    </Button>
-                  </div>
-                </div>
-              )}
-
               {/* 最近观看 / 收藏快捷入口 */}
               {!favOnly && !keyword && recent.length > 0 && currentGroup === '全部' && (
                 <div className="mb-3.5">
@@ -433,10 +413,11 @@ export default function LivePage(): JSX.Element {
                     {recent.slice(0, 8).map((r) => (
                       <button
                         key={r.url}
+                        type="button"
                         onClick={() => playRecent(r)}
-                        className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-md border border-border-subtle bg-surface py-1.5 pl-2 pr-3 text-[11.5px] text-slate-300 transition hover:border-accent/35 hover:text-white"
+                        className="flex min-h-11 shrink-0 items-center gap-2 rounded-md border border-border-subtle bg-surface py-1.5 pl-2 pr-3 text-[12px] text-slate-300 transition hover:border-accent/35 hover:text-white"
                       >
-                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent/15 text-accent-soft">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent/15 text-accent-soft">
                           <Icon name="play" size={9} />
                         </span>
                         <span className="max-w-[120px] truncate">{r.name}</span>
@@ -446,20 +427,21 @@ export default function LivePage(): JSX.Element {
                 </div>
               )}
 
-              {!favOnly && liveFavorites.length > 0 && !keyword && (
-                <div className="mb-4">
-                  <p className="mb-1.5 flex items-center gap-1.5 text-title font-medium text-slate-400">
-                    <Icon name="star" size={12} className="text-amber-400" />
-                    收藏频道
+              {!favOnly && !keyword && liveFavorites.length > 0 && (
+                <div className="mb-3.5">
+                  <p className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-text-secondary">
+                    <Icon name="star" size={13} className="text-amber-400" />
+                    收藏快捷入口
                   </p>
                   <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
-                    {liveFavorites.slice(0, 12).map((f) => (
+                    {liveFavorites.slice(0, 12).map((fav) => (
                       <button
-                        key={f.url}
-                        onClick={() => playFavorite(f)}
-                        className="min-h-10 shrink-0 rounded-md border border-border-subtle bg-surface px-3 py-1.5 text-[11.5px] text-slate-300 transition hover:border-accent/35 hover:text-white"
+                        key={fav.url}
+                        type="button"
+                        onClick={() => playFavorite(fav)}
+                        className="min-h-11 shrink-0 rounded-md border border-border-subtle bg-surface px-3 py-1.5 text-[12px] text-slate-300 transition hover:border-accent/35 hover:text-white"
                       >
-                        {f.name}
+                        {fav.name}
                       </button>
                     ))}
                   </div>
@@ -475,9 +457,10 @@ export default function LivePage(): JSX.Element {
                       key={item.key}
                       className="stream-panel group relative flex min-h-[72px] items-center gap-2.5 p-3 shadow-elevation-1 transition-all duration-panel ease-cinema hover:border-accent/35 hover:shadow-elevation-2"
                     >
-                      <button
-                        {...(index === 0 ? { 'data-tv-autofocus': 'true' } : {})}
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                          <button
+                            type="button"
+                            {...(index === 0 ? { 'data-tv-autofocus': 'true' } : {})}
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
                         onClick={() => openChannel(item)}
                       >
                         <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-raised ring-1 ring-border-subtle">
@@ -495,35 +478,35 @@ export default function LivePage(): JSX.Element {
                               }}
                             />
                           ) : (
-                            <Icon name="tv" size={17} className="text-slate-500 transition group-hover:text-accent-soft" />
+                          <Icon name="tv" size={17} className="text-slate-500 transition group-hover:text-accent-soft" />
                           )}
-                          <span className="live-dot absolute right-1 top-1 h-1.5 w-1.5" />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] font-medium text-slate-100 transition group-hover:text-accent-soft">
                             {item.name}
                           </span>
-                          <span className="mt-0.5 flex items-center gap-1.5 truncate text-[10px] text-slate-500">
+                          <span className="mt-0.5 flex items-center gap-1.5 truncate text-[12px] text-slate-500">
                             {item.group}
                             {item.entries.length > 1 && (
-                              <span className="rounded-full border border-accent/25 bg-accent/10 px-1.5 py-0.5 text-[8.5px] font-medium text-accent-soft">
-                                {item.entries.length} 源
+                              <span className="rounded-md border border-accent/25 bg-accent/10 px-2 py-0.5 text-[12px] font-medium text-accent-soft">
+                                {item.entries.length} 个来源
                               </span>
                             )}
                           </span>
                         </span>
                       </button>
-                      <button
-                        aria-label={fav ? '取消收藏' : '收藏频道'}
-                        onClick={() => void toggleFav(first)}
-                        className={cx(
-                          'flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition',
+                          <button
+                            type="button"
+                            aria-label={fav ? '取消收藏' : '收藏频道'}
+                            onClick={() => void toggleFav(first)}
+                            className={cx(
+                              'flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition',
                           fav
                             ? 'text-amber-400'
                             : 'text-slate-600 hover:bg-white/[0.06] hover:text-amber-300 sm:opacity-0 sm:group-hover:opacity-100'
                         )}
                       >
-                        <Icon name={fav ? 'star-filled' : 'star'} size={14} />
+                        <Icon name={fav ? 'star-filled' : 'star'} size={16} />
                       </button>
                     </div>
                   )
@@ -620,14 +603,14 @@ function AddChannelSheet({
   }
 
   const inputClass =
-    'min-h-10 w-full rounded-md bg-surface px-3.5 text-[13px] text-slate-200 ring-1 ring-border-subtle placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-accent/40'
+    'min-h-11 w-full rounded-md bg-surface px-3.5 text-[13px] text-slate-200 ring-1 ring-border-subtle placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-accent/40'
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
       title="手动添加频道"
-      subtitle="支持 HLS / FLV / MP4 直播地址"
+          subtitle="填写频道名称与直播地址"
       side="bottom"
       footer={
         <div className="flex justify-end gap-2">
@@ -642,11 +625,11 @@ function AddChannelSheet({
     >
       <div className="space-y-3">
         <label className="block">
-          <span className="mb-1 block text-[11.5px] text-slate-500">频道名称 *</span>
+          <span className="mb-1 block text-[12px] text-slate-500">频道名称 *</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：CCTV-1" className={inputClass} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11.5px] text-slate-500">播放地址 *</span>
+          <span className="mb-1 block text-[12px] text-slate-500">播放地址 *</span>
           <input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -656,11 +639,11 @@ function AddChannelSheet({
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="mb-1 block text-[11.5px] text-slate-500">分组</span>
+            <span className="mb-1 block text-[12px] text-slate-500">分组</span>
             <input value={group} onChange={(e) => setGroup(e.target.value)} className={inputClass} />
           </label>
           <label className="block">
-            <span className="mb-1 block text-[11.5px] text-slate-500">台标地址（可选）</span>
+            <span className="mb-1 block text-[12px] text-slate-500">台标地址（可选）</span>
             <input value={logo} onChange={(e) => setLogo(e.target.value)} placeholder="https://…png" className={inputClass} />
           </label>
         </div>

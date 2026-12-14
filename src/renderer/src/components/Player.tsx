@@ -273,7 +273,7 @@ export default function Player({
   nextTitle,
   className,
   rate = 1,
-  theme = '#e44c34',
+  theme = '#c49652',
   fit = 'contain'
 }: PlayerProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)

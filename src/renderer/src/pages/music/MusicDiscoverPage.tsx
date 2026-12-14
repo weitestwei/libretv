@@ -32,12 +32,13 @@ export default function MusicDiscoverPage(): JSX.Element {
   const toast = useAppStore((state) => state.toastShow)
 
   const currentTab = ((searchParams.get('tab') as DiscoverTab) || 'flac')
+  const queryParam = searchParams.get('q')
+  const focusParam = searchParams.get('focus')
   const [board, setBoard] = useState(NETEASE_BOARDS[0].id)
   const [query, setQuery] = useState('')
   const [menuTrack, setMenuTrack] = useState<MusicTrack | null>(null)
   const [hidePreview, setHidePreview] = useState(true)
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const focusedRef = useRef(false)
 
   const searching = query.trim().length > 0
 
@@ -70,20 +71,18 @@ export default function MusicDiscoverPage(): JSX.Element {
   }, [init])
 
   useEffect(() => {
-    const value = searchParams.get('q')
-    if (!value) return
-    setQuery(value)
-  }, [searchParams])
+    if (queryParam === null) return
+    setQuery(queryParam)
+  }, [queryParam])
 
   useEffect(() => {
-    if (searchParams.get('focus') !== '1' || focusedRef.current) return
-    focusedRef.current = true
+    if (focusParam === null) return
     const timer = window.setTimeout(() => {
       searchInputRef.current?.focus()
       searchInputRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     }, 220)
     return () => window.clearTimeout(timer)
-  }, [searchParams])
+  }, [focusParam])
 
   const switchTab = (tab: DiscoverTab): void => {
     const params = new URLSearchParams(searchParams)
@@ -121,17 +120,15 @@ export default function MusicDiscoverPage(): JSX.Element {
       <header className="mb-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[9.5px] font-semibold uppercase tracking-[0.26em] text-cyan-300/85">
-              <span className="live-dot h-1 w-1 bg-cyan-400" />
-              Music Discovery
+            <div className="flex items-center gap-1.5 text-[12px] font-medium text-accent-soft">
+              <span className="live-dot h-1.5 w-1.5" />
+              在线音乐
             </div>
-            <h1 className="mt-1 text-[25px] font-bold tracking-tight text-white sm:text-[30px]">
-              {currentTab === 'flac' ? '无损音乐' : '网易云音乐'}
+            <h1 className="mt-1 text-[24px] font-semibold tracking-tight text-white sm:text-[28px]">
+              在线发现
             </h1>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-              {currentTab === 'flac'
-                ? '全网高品质音频聚合，支持 FLAC 无损在线试听、逐句滚动歌词与本地下载。'
-                : '官方流行榜单、歌手搜索与试听，收藏后直接进入本地管理。'}
+            <p className="mt-1 text-[13px] leading-relaxed text-slate-400">
+              当前来源：{currentTab === 'flac' ? '无损音乐接口' : '网易云'}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -140,125 +137,69 @@ export default function MusicDiscoverPage(): JSX.Element {
           </div>
         </div>
 
-        {/* 顶部标签切换：无损音乐 / 网易云流行 */}
-        <div className="mt-4 flex items-center gap-2 border-b border-white/[0.08] pb-3">
+        <div className="mt-3 flex gap-2" role="group" aria-label="选择在线音乐来源">
           <button
             type="button"
             onClick={() => switchTab('flac')}
+            aria-pressed={currentTab === 'flac'}
             className={cx(
-              'flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition',
+              'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md border px-3 text-[13px] font-medium transition',
               currentTab === 'flac'
-                ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/40'
-                : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'
+                ? 'border-accent/40 bg-accent/[0.12] text-accent-soft'
+                : 'border-border-subtle bg-surface text-text-secondary hover:bg-surface-raised hover:text-text-primary'
             )}
           >
-            <Icon name="sparkles" size={13} className={currentTab === 'flac' ? 'text-cyan-300' : 'text-slate-500'} />
-            无损音乐 (FLAC)
+            <Icon name="sparkles" size={14} />
+            无损音乐
           </button>
           <button
             type="button"
             onClick={() => switchTab('netease')}
+            aria-pressed={currentTab === 'netease'}
             className={cx(
-              'flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition',
+              'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md border px-3 text-[13px] font-medium transition',
               currentTab === 'netease'
-                ? 'bg-red-500/20 text-red-200 ring-1 ring-red-400/40'
-                : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'
+                ? 'border-accent/40 bg-accent/[0.12] text-accent-soft'
+                : 'border-border-subtle bg-surface text-text-secondary hover:bg-surface-raised hover:text-text-primary'
             )}
           >
-            <Icon name="music" size={13} className={currentTab === 'netease' ? 'text-red-300' : 'text-slate-500'} />
-            网易云流行
+            <Icon name="music" size={14} />
+            网易云
           </button>
         </div>
 
-        {/* 搜索框 */}
-        <div className="relative mt-3.5">
-          <Icon name="search" size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
+        <div className="relative mt-3">
+          <Icon name="search" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
           <input
             ref={searchInputRef}
+            data-app-search="music"
+            type="text"
+            aria-label={`搜索${currentTab === 'flac' ? '无损音乐' : '网易云音乐'}`}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={currentTab === 'flac' ? '搜索无损歌曲、歌手，例如：起风了 / 陈奕迅…' : '搜索网易云歌曲、歌手…'}
-            className="music-input h-11 w-full pl-9 pr-10"
+            placeholder={currentTab === 'flac' ? '搜索歌名或歌手' : '搜索网易云歌曲或歌手'}
+            className="music-input h-11 w-full pl-10 pr-12 text-[13px]"
             inputMode="search"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:bg-white/[0.07] hover:text-slate-200"
+              className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 transition hover:bg-surface-raised hover:text-text-primary"
               aria-label="清空搜索"
             >
-              <Icon name="close" size={12} />
+              <Icon name="close" size={14} />
             </button>
           )}
         </div>
       </header>
 
-      {/* 顶部横幅 Banner */}
+      {/* 常用搜索与榜单 */}
       {currentTab === 'flac' ? (
-        <section className="music-featured relative mb-5 overflow-hidden rounded-[26px] border border-cyan-400/25 bg-gradient-to-br from-cyan-600/20 via-sky-600/10 to-transparent p-5 shadow-cinema sm:p-7">
-          <div className="pointer-events-none absolute inset-0">
-            <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-cyan-500/15 blur-[90px]" />
-            <div className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-teal-500/15 blur-[100px]" />
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/30 to-transparent" />
-            <Icon name="sparkles" size={240} strokeWidth={0.8} className="absolute -bottom-16 right-4 text-white/[0.04]" />
-          </div>
-          <div className="relative grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
-            <div className="min-w-0">
-              <span className="inline-flex items-center gap-1 rounded-full border border-cyan-300/35 bg-black/30 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-cyan-100 backdrop-blur-md">
-                <Icon name="sparkles" size={10} />
-                Hi-Res · 无损音质
-              </span>
-              <h2 className="mt-2.5 max-w-2xl text-[24px] font-bold leading-tight tracking-tight text-white sm:text-[32px]">
-                全网高品质音频，听见每一个细节
-              </h2>
-              <p className="mt-2 max-w-2xl text-[11.5px] leading-relaxed text-slate-300/80">
-                支持 FLAC 母带级无损（最高 2000kbps）与高保真 MP3（320kbps）在线试听、逐句滚动歌词，并支持一键下载保存至本地音乐库。
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5 lg:max-w-[260px] lg:justify-end">
-              <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 text-[9.5px] text-cyan-200 backdrop-blur-md">FLAC 无损</span>
-              <span className="rounded-full border border-white/15 bg-black/30 px-2.5 py-1 text-[9.5px] text-slate-200 backdrop-blur-md">逐句歌词</span>
-              <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[9.5px] text-emerald-200 backdrop-blur-md">支持离线下载</span>
-            </div>
-          </div>
-        </section>
-      ) : (
-        <section className="music-featured relative mb-5 overflow-hidden rounded-[26px] border border-red-400/25 bg-gradient-to-br from-red-600/25 via-rose-600/10 to-transparent p-5 shadow-cinema sm:p-7">
-          <div className="pointer-events-none absolute inset-0">
-            <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-red-500/20 blur-[90px]" />
-            <div className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-rose-500/20 blur-[100px]" />
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
-            <Icon name="music" size={240} strokeWidth={0.8} className="absolute -bottom-16 right-4 text-white/[0.05]" />
-          </div>
-          <div className="relative grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
-            <div className="min-w-0">
-              <span className="inline-flex items-center gap-1 rounded-full border border-red-300/35 bg-black/30 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-red-100 backdrop-blur-md">
-                <Icon name="music" size={10} />
-                网易云 · 官方榜单
-              </span>
-              <h2 className="mt-2.5 max-w-2xl text-[24px] font-bold leading-tight tracking-tight text-white sm:text-[32px]">
-                你的下一首喜欢，先从热歌开始
-              </h2>
-              <p className="mt-2 max-w-2xl text-[11.5px] leading-relaxed text-slate-300/80">
-                留空浏览榜单，输入歌手或歌名开始搜索。公共接口对部分 VIP 曲目只返回试听片段，页面会自动识别并标注。
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5 lg:max-w-[260px] lg:justify-end">
-              <span className="rounded-full border border-white/15 bg-black/30 px-2.5 py-1 text-[9.5px] text-slate-200 backdrop-blur-md">官方榜单</span>
-              <span className="rounded-full border border-white/15 bg-black/30 px-2.5 py-1 text-[9.5px] text-slate-200 backdrop-blur-md">逐句歌词</span>
-              <span className="rounded-full border border-amber-300/25 bg-amber-400/10 px-2.5 py-1 text-[9.5px] text-amber-200 backdrop-blur-md">自动标试听</span>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 推荐词与榜单选项 */}
-      {currentTab === 'flac' ? (
-        <section className="mb-5 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-          <ChipRow label="大家都在搜">
+        <section className="mb-4 border-b border-border-subtle pb-3" aria-label="常用搜索">
+          <ChipRow label="常用搜索">
             {FLAC_SUGGESTIONS.map((item) => (
-              <FilterChip key={item} active={query === item} onClick={() => setQuery(item)} className="shrink-0">
+              <FilterChip key={item} active={query === item} onClick={() => setQuery(item)} className="min-h-11 shrink-0 px-3.5 text-[12px]">
                 {item}
               </FilterChip>
             ))}
@@ -266,18 +207,18 @@ export default function MusicDiscoverPage(): JSX.Element {
         </section>
       ) : (
         !searching && (
-          <section className="mb-5 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-            <div className="flex flex-col gap-3">
-              <ChipRow label="官方榜单">
+          <section className="mb-4 border-b border-border-subtle pb-3" aria-label="网易云榜单与歌手">
+            <div className="flex flex-col gap-2">
+              <ChipRow label="榜单">
                 {NETEASE_BOARDS.map((item) => (
-                  <FilterChip key={item.id} active={board === item.id} onClick={() => setBoard(item.id)} className="shrink-0">
+                  <FilterChip key={item.id} active={board === item.id} onClick={() => setBoard(item.id)} className="min-h-11 shrink-0 px-3.5 text-[12px]">
                     {item.name}
                   </FilterChip>
                 ))}
               </ChipRow>
-              <ChipRow label="热门歌手">
+              <ChipRow label="歌手">
                 {NETEASE_SUGGESTIONS.map((item) => (
-                  <FilterChip key={item} active={query === item} onClick={() => setQuery(item)} className="shrink-0">
+                  <FilterChip key={item} active={query === item} onClick={() => setQuery(item)} className="min-h-11 shrink-0 px-3.5 text-[12px]">
                     {item}
                   </FilterChip>
                 ))}
@@ -293,8 +234,8 @@ export default function MusicDiscoverPage(): JSX.Element {
             <Icon name="alert" size={14} />
             当前网络无法访问网易云音频 CDN
           </div>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
-            搜索和榜单仍可用，但播放地址可能被当前网络或代理拦截。请切换网络、关闭代理后重试；这不是曲目搜索本身的错误。
+          <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">
+            搜索和榜单仍可用；曲目播放地址由来源与当前网络状态决定。
           </p>
         </div>
       )}
@@ -302,7 +243,7 @@ export default function MusicDiscoverPage(): JSX.Element {
       {/* 结果栏操作 */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[13px] text-slate-500">
             <span className="font-semibold text-slate-200">
               {currentTab === 'flac'
                 ? searching
@@ -317,7 +258,7 @@ export default function MusicDiscoverPage(): JSX.Element {
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {currentTab === 'netease' && (
-            <FilterChip active={hidePreview} onClick={() => setHidePreview((value) => !value)}>
+            <FilterChip active={hidePreview} onClick={() => setHidePreview((value) => !value)} className="min-h-11 !text-[12px]">
               {probe.probing ? '检测试听中…' : `隐藏试听${neteasePreviewCount > 0 ? ` (${neteasePreviewCount})` : ''}`}
             </FilterChip>
           )}
@@ -357,7 +298,7 @@ export default function MusicDiscoverPage(): JSX.Element {
         }
         emptyDetail={
           currentTab === 'flac' && !searching
-            ? '点击上方推荐热词或直接在搜索框输入关键词，支持 FLAC 无损与 320K MP3 试听与下载。'
+            ? '点击推荐词，或输入歌曲名、歌手名进行搜索。'
             : currentTab === 'netease' && neteaseDecorated.length > 0 && neteaseVisible.length === 0
               ? '关闭「隐藏试听」可以查看这些片段。'
               : searching
@@ -370,11 +311,9 @@ export default function MusicDiscoverPage(): JSX.Element {
         onMore={openMenu}
       />
 
-      <p className="pb-3 pt-6 text-center text-[10px] leading-relaxed text-slate-600">
-        {currentTab === 'flac'
-          ? '无损音频接口来自公开聚合节点，提供 FLAC 与 320K 试听与下载；曲目可用性受网络环境影响。'
-          : '在线发现仅保留网易云公开搜索与榜单；曲目可用性、试听时长和播放地址由接口与当前网络环境决定。'}
-      </p>
+          <p className="pb-3 pt-6 text-center text-[12px] leading-relaxed text-slate-500">
+            在线结果由当前来源提供，曲目试听与播放可用性受来源和网络状态影响。
+          </p>
 
       <TrackMenu track={menuTrack} open={Boolean(menuTrack)} onClose={() => setMenuTrack(null)} />
     </div>
@@ -384,7 +323,7 @@ export default function MusicDiscoverPage(): JSX.Element {
 function ChipRow({ label, children }: { label: string; children: ReactNode }): JSX.Element {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-16 shrink-0 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">{label}</span>
+      <span className="w-16 shrink-0 text-[12px] font-medium text-slate-400">{label}</span>
       <div className="no-scrollbar flex min-w-0 gap-1.5 overflow-x-auto pb-0.5">{children}</div>
     </div>
   )
@@ -434,7 +373,7 @@ function OnlineResults({
           <Icon name="alert" size={14} />
           内容加载失败
         </div>
-        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">{error}</p>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">{error}</p>
         <Button size="sm" variant="secondary" className="mt-3" onClick={onRetry}>重试</Button>
       </div>
     )
@@ -445,7 +384,7 @@ function OnlineResults({
       <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-10 text-center" data-online-state="ready">
         <Icon name="music" size={22} className="mx-auto text-slate-600" />
         <p className="mt-2 text-[13px] text-slate-300">{emptyText}</p>
-        <p className="mt-1 text-[11px] text-slate-500">{emptyDetail}</p>
+        <p className="mt-1 text-[12px] text-slate-500">{emptyDetail}</p>
       </div>
     )
   }

@@ -14,6 +14,7 @@ import { PosterSkeleton, Skeleton } from '../components/ui/Skeleton'
 import { useAppStore } from '../state/app'
 import { cx, formatTime, relativeTime } from '../lib/utils'
 import { playbackSearchParams } from '@shared/playbackRecovery'
+import { useArtworkShape } from '../lib/artwork'
 import { isAndroid } from '../mobile/platform'
 import { useTvLayout } from '../lib/tvMode'
 import ModeSwitch from '../components/music/ModeSwitch'
@@ -118,6 +119,14 @@ export default function HomePage(): JSX.Element {
 
   const activeHero = heroPool.length > 0 ? heroIndex % heroPool.length : 0
   const hero = heroPool[activeHero] ?? null
+  const {
+    shape: heroImageShape,
+    ready: heroArtworkReady,
+    failed: heroArtworkFailed,
+    onLoad: onHeroArtworkLoad,
+    onError: onHeroArtworkError
+  } = useArtworkShape(hero?.pic)
+
   const heroSource = hero?.sources[0]
   const heroKey = heroSource ? `${heroSource.sourceId}:${heroSource.vod.vod_id}` : ''
   const isHeroFav = Boolean(heroKey) && favorites.some((f) => f.key === heroKey)
@@ -212,12 +221,15 @@ export default function HomePage(): JSX.Element {
   }
 
   const openHero = (): void => {
-    if (!hero) return
+    if (!heroSource) {
+      toast('这个条目暂时没有可用的播放来源。', 'info')
+      return
+    }
     if (heroResume) {
       nav(`/watch/${heroResume.sourceId}/${heroResume.vodId}?${playbackSearchParams(heroResume, rememberProgress)}`)
       return
     }
-    openItem(hero)
+    nav(`/detail/${heroSource.sourceId}/${heroSource.vod.vod_id}`)
   }
 
   const heroDescription =
@@ -225,7 +237,7 @@ export default function HomePage(): JSX.Element {
       .replace(/<[^>]+>/g, '')
       .replace(/&nbsp;/g, ' ')
       .trim()
-      .slice(0, 160) || '多源实时聚合，点击立即进入详情页选择高清线路播放。'
+      .slice(0, 160) || '查看影片详情并选择可用的播放来源。'
 
   const resumePercent =
     heroResume && heroResume.duration > 0 ? Math.min(100, (heroResume.position / heroResume.duration) * 100) : 0
@@ -328,50 +340,68 @@ export default function HomePage(): JSX.Element {
       ) : (
         <>
           {hero && (
-            <section className="stream-hero !animate-poster-in">
+            <section
+              aria-label="精选影片"
+              className={cx('stream-hero !animate-poster-in', heroImageShape === 'portrait' && 'stream-hero-portrait')}
+            >
               {hero.pic && (
                 <div className="stream-hero-media" aria-hidden="true">
-                  <img src={hero.pic} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                  <img
+                    key={hero.pic}
+                    src={hero.pic}
+                    alt=""
+                    loading="eager"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    style={{ opacity: heroArtworkReady && !heroArtworkFailed ? undefined : 0 }}
+                    onLoad={onHeroArtworkLoad}
+                    onError={onHeroArtworkError}
+                  />
                 </div>
               )}
               <div className="stream-hero-copy flex min-w-0 flex-col items-start">
-                <p className="stream-kicker">
-                  今日精选 · {String(activeHero + 1).padStart(2, '0')} / {String(heroPool.length).padStart(2, '0')}
-                </p>
-                {hero.remarks && (
-                  <p className="mt-3 max-w-full break-words text-[12px] font-medium text-accent-soft">{hero.remarks}</p>
-                )}
-                <h2 className="mt-2 max-w-full break-words text-headline font-semibold leading-[1.14] text-text-primary sm:text-display sm:leading-[1.05]">
-                  {hero.name}
-                </h2>
-                <p className="mt-3 max-w-full break-words text-caption text-text-tertiary">
-                  {[hero.year, hero.typeName, heroSource?.sourceName].filter(Boolean).join(' · ')}
-                  {hero.sources.length > 0 ? ` · ${hero.sources.length} 个播放来源` : ''}
-                </p>
-                <p className="mt-3 max-w-xl break-words text-body text-text-secondary [overflow-wrap:anywhere] line-clamp-4">
+                <div className="hero-heading min-w-0 max-w-full">
+                  <p className="stream-kicker">
+                    今日精选 · {String(activeHero + 1).padStart(2, '0')} / {String(heroPool.length).padStart(2, '0')}
+                  </p>
+                  {hero.remarks && (
+                    <p className="mt-3 text-[12px] font-medium text-accent-soft">{hero.remarks}</p>
+                  )}
+                  <h2 className="mt-2 text-headline font-semibold leading-[1.14] text-text-primary sm:text-display sm:leading-[1.05]">
+                    {hero.name}
+                  </h2>
+                  <p className="mt-3 text-caption text-text-tertiary">
+                    {[hero.year, hero.typeName, heroSource?.sourceName].filter(Boolean).join(' · ')}
+                    {hero.sources.length > 0 ? ` · ${hero.sources.length} 个播放来源` : ''}
+                  </p>
+                </div>
+                <p className="hero-description mt-3 max-w-xl text-body text-text-secondary [overflow-wrap:anywhere] line-clamp-4">
                   {heroDescription}
                 </p>
 
                 <div className="mt-5 w-full">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="hero-actions flex flex-wrap items-center gap-2">
                     <Button
                       size="md"
                       icon={<Icon name="play" size={14} />}
+                      disabled={!heroSource}
                       onClick={openHero}
                       className="stream-control"
                       data-tv-autofocus="true"
                     >
-                      {heroResume ? '继续观看' : '立即观看'}
+                      {heroResume ? '继续观看' : '查看详情'}
                     </Button>
-                    <Button
-                      size="md"
-                      variant="secondary"
-                      icon={<Icon name="layers" size={14} />}
-                      onClick={() => setPick(hero)}
-                      className="stream-control"
-                    >
-                      切换来源
-                    </Button>
+                    {hero.sources.length > 1 && (
+                      <Button
+                        size="md"
+                        variant="secondary"
+                        icon={<Icon name="layers" size={14} />}
+                        onClick={() => setPick(hero)}
+                        className="stream-control"
+                      >
+                        选择来源
+                      </Button>
+                    )}
                     <Button
                       size="md"
                       variant="secondary"
@@ -386,6 +416,7 @@ export default function HomePage(): JSX.Element {
                       label={isHeroFav ? '取消收藏' : '加入收藏'}
                       variant="soft"
                       className={cx('h-10 w-10', isHeroFav && 'text-accent-soft ring-accent/40')}
+                      disabled={!heroSource}
                       onClick={async () => {
                         if (!heroSource) return
                         const added = await toggleFavorite({
@@ -415,15 +446,18 @@ export default function HomePage(): JSX.Element {
                   )}
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={openHero}
-                aria-label={`${heroResume ? '继续观看' : '查看'}${hero.name}`}
-                className="stream-hero-art focus-ring border-0 p-0 text-left"
-              >
-                <Poster src={hero.pic} alt={hero.name} className="h-full w-full" />
-              </button>
+              {heroImageShape === 'portrait' && (
+                <div className="stream-hero-art" aria-hidden="true">
+                  <img
+                    src={hero.pic}
+                    alt=""
+                    loading="eager"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    style={{ opacity: heroArtworkReady && !heroArtworkFailed ? undefined : 0 }}
+                  />
+                </div>
+              )}
             </section>
           )}
 
@@ -444,15 +478,16 @@ export default function HomePage(): JSX.Element {
                     <button
                       key={h.key}
                       type="button"
+                      aria-label={`继续观看 ${h.title}${h.episodeName ? `，${h.episodeName}` : ''}`}
                       onClick={() => {
                         nav(`/watch/${h.sourceId}/${h.vodId}?${playbackSearchParams(h, rememberProgress)}`)
                       }}
-                      className="continue-card group flex w-[248px] shrink-0 items-stretch gap-3 border border-white/[0.09] bg-white/[0.025] p-3 text-left shadow-elevation-1 transition-all duration-panel ease-cinema hover:border-accent/40 hover:bg-white/[0.045] hover:shadow-elevation-2 sm:w-[280px]"
+                      className="continue-card group flex w-[224px] shrink-0 flex-col overflow-hidden border border-white/[0.09] bg-surface p-0 text-left shadow-elevation-1 transition-all duration-panel ease-cinema hover:border-accent/40 hover:bg-surface-raised hover:shadow-elevation-2 sm:w-[264px] lg:w-[280px]"
                     >
-                      <span className="relative block aspect-[2/3] w-[72px] shrink-0 overflow-hidden bg-ink-850">
+                      <span className="relative block aspect-video w-full overflow-hidden bg-ink-850">
                         <Poster src={h.pic} alt={h.title} className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]" />
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/20 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                          <Icon name="play" size={16} />
+                        <span className="media-poster-play pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                          <Icon name="play" size={18} />
                         </span>
                         {percent > 0 && (
                           <span className="absolute inset-x-0 bottom-0 h-[3px] bg-black/60">
@@ -460,21 +495,20 @@ export default function HomePage(): JSX.Element {
                           </span>
                         )}
                       </span>
-                      <span className="flex min-w-0 flex-1 flex-col py-0.5">
-                        <span className="line-clamp-2 break-words text-body font-semibold leading-5 text-text-primary group-hover:text-accent-soft">
+                      <span className="flex min-h-[78px] min-w-0 flex-col p-3">
+                        <span className="line-clamp-1 break-words text-body font-semibold leading-5 text-text-primary group-hover:text-accent-soft">
                           {h.title}
                         </span>
                         <span className="mt-1 truncate text-[11px] text-text-tertiary">
-                          {h.sourceName || h.lineName || '播放记录'}
+                          {h.episodeName || h.sourceName || '播放记录'}
                         </span>
-                        <span className="mt-1 line-clamp-2 break-words text-[11px] leading-4 text-text-secondary">
-                          {h.episodeName}
-                        </span>
-                        <span className="mt-auto pt-2 text-[10px] leading-4 text-text-tertiary">
-                          {remaining > 0 ? `剩余约 ${Math.max(1, Math.round(remaining / 60))} 分钟` : relativeTime(h.updatedAt)}
-                          <br />
-                          {formatTime(h.position)}
-                          {h.duration > 0 ? ` / ${formatTime(h.duration)}` : ''}
+                        <span className="mt-auto flex items-center justify-between gap-2 pt-2 text-[10px] text-text-tertiary">
+                          <span className="tabular-nums">
+                            {formatTime(h.position)}{h.duration > 0 ? ` / ${formatTime(h.duration)}` : ''}
+                          </span>
+                          <span className="shrink-0">
+                            {remaining > 0 ? `剩余 ${Math.max(1, Math.round(remaining / 60))} 分钟` : relativeTime(h.updatedAt)}
+                          </span>
                         </span>
                       </span>
                     </button>

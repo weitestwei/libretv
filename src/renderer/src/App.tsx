@@ -217,7 +217,7 @@ export default function App(): JSX.Element {
             </div>
           </main>
           <MiniPlayer compact={!tvLayout} />
-          {!tvLayout && !location.pathname.startsWith('/detail/') && <BottomNav />}
+          {!tvLayout && <BottomNav />}
         </div>
         <SpatialNavigation />
         <Toast />

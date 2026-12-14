@@ -87,7 +87,7 @@ export default function DiscoverPage(): JSX.Element {
         setHasMore(more && nextPage < MAX_PAGES)
         setPage(nextPage)
         if (replace && res.items.length === 0) {
-          setError('这一分类暂时没有加载到内容，换个分类或稍后重试')
+          setError('')
         }
       } catch (err) {
         if (id !== seq.current) return
@@ -184,31 +184,43 @@ export default function DiscoverPage(): JSX.Element {
     <div className="stream-page">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="stream-kicker mb-1">LIBRARY</p>
-          <h1 className="stream-page-heading">发现片库</h1>
-          <p className="mt-2 text-xs text-slate-400">
-            {initialLoading ? '正在连接各源片库…' : `已加载 ${items.length} 部作品`}
+          <h1 className="stream-page-heading">影视发现</h1>
+          <p className="mt-2 text-body text-text-tertiary" role="status" aria-live="polite">
+            {initialLoading ? '正在加载片库…' : `已加载 ${items.length} 部作品`}
             {pageCount > 0 ? ` · 共约 ${pageCount} 页` : ''}
           </p>
           {fallbackSources.length > 0 && !initialLoading && (
-            <p className="mt-1.5 text-[11px] text-amber-300/90" role="status">
-              以下来源暂不支持该分类，已按热门内容兜底展示：{fallbackSources.slice(0, 3).join('、')}
+            <p className="mt-2 max-w-3xl rounded-control border border-warning/25 bg-warning/10 px-3 py-2 text-caption leading-relaxed text-text-secondary" role="status">
+              以下来源暂不支持此分类，当前展示其热门内容：{fallbackSources.slice(0, 3).join('、')}
               {fallbackSources.length > 3 ? ` 等 ${fallbackSources.length} 个` : ''}
             </p>
           )}
         </div>
-        <div className="flex items-center gap-1.5">
-          <IconButton icon="refresh" label="刷新" variant="plain" onClick={() => void load(1, true)} disabled={loading} />
-          <IconButton icon="search" label="搜索" variant="plain" onClick={() => nav('/search')} />
+        <div className="flex items-center gap-2">
+          <IconButton
+            icon="refresh"
+            label="刷新"
+            variant="plain"
+            className="h-11 w-11 rounded-control border border-border-subtle bg-surface text-text-tertiary hover:bg-surface-raised hover:text-text-primary"
+            onClick={() => void load(1, true)}
+            disabled={loading}
+          />
+          <IconButton
+            icon="search"
+            label="搜索"
+            variant="plain"
+            className="h-11 w-11 rounded-control border border-border-subtle bg-surface text-text-tertiary hover:bg-surface-raised hover:text-text-primary"
+            onClick={() => nav('/search')}
+          />
         </div>
       </header>
 
-      <div className="discover-filters stream-panel mb-6 p-3 sm:p-4">
+      <section className="discover-filters stream-panel mb-5 p-3 sm:p-4" aria-label="发现筛选">
         <div className="mb-2 flex items-center justify-between gap-3">
-          <span className="text-[11px] font-semibold text-slate-300">分类</span>
-          <span className="text-[10px] text-slate-500">{CATEGORIES.find((item) => item.value === category)?.label}</span>
+          <h2 className="text-body font-semibold text-text-primary">内容分类</h2>
+          <span className="text-caption text-text-tertiary">当前：{CATEGORIES.find((item) => item.value === category)?.label}</span>
         </div>
-        <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-white/[0.09]">
+        <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-border-subtle" role="group" aria-label="内容分类">
           {CATEGORIES.map((item) => (
             <button
               key={item.value}
@@ -216,20 +228,20 @@ export default function DiscoverPage(): JSX.Element {
               aria-pressed={category === item.value}
               onClick={() => setCategory(item.value)}
               className={cx(
-                'min-h-10 shrink-0 border-b-2 px-3 text-xs transition',
+                'min-h-11 shrink-0 border-b-2 px-4 text-body transition',
                 category === item.value
-                  ? 'border-accent font-semibold text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-accent font-semibold text-text-primary'
+                  : 'border-transparent text-text-tertiary hover:text-text-primary'
               )}
             >
               {item.label}
             </button>
           ))}
         </div>
-        <div className="mt-3 grid gap-3 border-t border-white/[0.08] pt-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_auto] lg:items-start">
+        <div className="mt-3 grid gap-4 border-t border-border-subtle pt-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_auto] lg:items-start">
           <div className="min-w-0">
-            <p className="mb-2 text-[11px] font-semibold text-slate-300">年份</p>
-            <div className="no-scrollbar flex gap-1 overflow-x-auto">
+            <p className="mb-2 text-caption font-semibold text-text-secondary">年份</p>
+            <div className="no-scrollbar flex gap-1 overflow-x-auto" role="group" aria-label="年份">
               {YEARS.map((item) => (
                 <button
                   key={item || 'all-years'}
@@ -237,10 +249,10 @@ export default function DiscoverPage(): JSX.Element {
                   aria-pressed={year === item}
                   onClick={() => setYear(item)}
                   className={cx(
-                    'min-h-9 shrink-0 px-2.5 text-[11px] transition',
+                    'min-h-11 shrink-0 rounded-control px-3 text-caption transition',
                     year === item
-                      ? 'bg-white/[0.1] font-medium text-white'
-                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+                      ? 'bg-accent/15 font-medium text-accent-soft'
+                      : 'text-text-tertiary hover:bg-surface-raised hover:text-text-primary'
                   )}
                 >
                   {item || '全部年份'}
@@ -249,8 +261,8 @@ export default function DiscoverPage(): JSX.Element {
             </div>
           </div>
           <div className="min-w-0">
-            <p className="mb-2 text-[11px] font-semibold text-slate-300">地区</p>
-            <div className="no-scrollbar flex gap-1 overflow-x-auto">
+            <p className="mb-2 text-caption font-semibold text-text-secondary">地区</p>
+            <div className="no-scrollbar flex gap-1 overflow-x-auto" role="group" aria-label="地区">
               {AREAS.map((item) => (
                 <button
                   key={item || 'all-areas'}
@@ -258,10 +270,10 @@ export default function DiscoverPage(): JSX.Element {
                   aria-pressed={area === item}
                   onClick={() => setArea(item)}
                   className={cx(
-                    'min-h-9 shrink-0 px-2.5 text-[11px] transition',
+                    'min-h-11 shrink-0 rounded-control px-3 text-caption transition',
                     area === item
-                      ? 'bg-white/[0.1] font-medium text-white'
-                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+                      ? 'bg-accent/15 font-medium text-accent-soft'
+                      : 'text-text-tertiary hover:bg-surface-raised hover:text-text-primary'
                   )}
                 >
                   {item || '全部地区'}
@@ -270,8 +282,8 @@ export default function DiscoverPage(): JSX.Element {
             </div>
           </div>
           <div className="min-w-0">
-            <p className="mb-2 text-[11px] font-semibold text-slate-300">语言</p>
-            <div className="no-scrollbar flex gap-1 overflow-x-auto">
+            <p className="mb-2 text-caption font-semibold text-text-secondary">语言</p>
+            <div className="no-scrollbar flex gap-1 overflow-x-auto" role="group" aria-label="语言">
               {LANGS.map((item) => (
                 <button
                   key={item || 'all-langs'}
@@ -279,10 +291,10 @@ export default function DiscoverPage(): JSX.Element {
                   aria-pressed={lang === item}
                   onClick={() => setLang(item)}
                   className={cx(
-                    'min-h-9 shrink-0 px-2.5 text-[11px] transition',
+                    'min-h-11 shrink-0 rounded-control px-3 text-caption transition',
                     lang === item
-                      ? 'bg-white/[0.1] font-medium text-white'
-                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+                      ? 'bg-accent/15 font-medium text-accent-soft'
+                      : 'text-text-tertiary hover:bg-surface-raised hover:text-text-primary'
                   )}
                 >
                   {item || '全部语言'}
@@ -290,9 +302,9 @@ export default function DiscoverPage(): JSX.Element {
               ))}
             </div>
           </div>
-          <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-            <span className="text-[11px] font-semibold text-slate-300">排序</span>
-            <div className="flex border border-white/[0.12] bg-[#141516] p-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+            <span className="text-caption font-semibold text-text-secondary">排序</span>
+            <div className="flex rounded-control border border-border-default bg-surface p-1" role="group" aria-label="结果排序">
               {[
                 { value: 'hot', label: '最热' },
                 { value: 'new', label: '最新' },
@@ -304,8 +316,8 @@ export default function DiscoverPage(): JSX.Element {
                   aria-pressed={sort === item.value}
                   onClick={() => setSort(item.value as Sort)}
                   className={cx(
-                    'min-h-8 px-2.5 text-[11px] transition',
-                    sort === item.value ? 'bg-accent/20 font-medium text-white' : 'text-slate-400 hover:text-slate-200'
+                    'min-h-11 min-w-[58px] rounded-control px-2.5 text-caption transition',
+                    sort === item.value ? 'bg-accent/15 font-medium text-accent-soft' : 'text-text-tertiary hover:text-text-primary'
                   )}
                 >
                   {item.label}
@@ -314,17 +326,33 @@ export default function DiscoverPage(): JSX.Element {
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       <div>
         {initialLoading ? (
           <PosterSkeleton count={12} />
+        ) : error ? (
+          <EmptyState
+            text="内容源暂时无法响应"
+            detail={error}
+            onRetry={() => void load(1, true)}
+            icon="wifi"
+          />
         ) : items.length === 0 ? (
           <EmptyState
-            text="没有加载到内容"
-            detail={error || '该分类在当前启用的源里暂时没有结果，可换个分类或到「源管理」检查源状态。'}
+            text="当前条件下暂无内容"
+            detail="调整分类或筛选条件后再试，也可以重试当前片库。"
             onRetry={() => void load(1, true)}
             icon="compass"
+            action={
+              <button
+                type="button"
+                className="stream-control min-h-11 border border-border-default bg-surface px-4 text-caption text-text-primary transition hover:border-accent/40"
+                onClick={() => nav('/search')}
+              >
+                搜索片名
+              </button>
+            }
           />
         ) : (
           <>
@@ -341,21 +369,22 @@ export default function DiscoverPage(): JSX.Element {
                 />
               ))}
             </div>
-            <div ref={sentinel} className="flex h-20 items-center justify-center">
+            <div ref={sentinel} className="flex min-h-20 items-center justify-center">
               {loading ? (
-                <span className="flex items-center gap-2 text-xs text-slate-500">
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-600 border-t-accent" />
+                <span className="flex items-center gap-2 text-caption text-text-tertiary" role="status">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-border-strong border-t-accent" />
                   正在加载更多…
                 </span>
               ) : hasMore ? (
                 <button
-                  className="stream-control border border-white/10 bg-white/[0.04] px-4 text-xs text-slate-200 transition hover:border-accent/40 hover:bg-white/[0.08] hover:text-white"
+                  type="button"
+                  className="stream-control min-h-11 border border-border-default bg-surface px-5 text-body text-text-secondary transition hover:border-accent/40 hover:bg-surface-raised hover:text-text-primary"
                   onClick={() => void load(page + 1, false)}
                 >
                   加载更多
                 </button>
               ) : (
-                <span className={cx('text-xs text-slate-600', items.length < 12 && 'hidden')}>已经到底了</span>
+                <span className={cx('text-caption text-text-disabled', items.length < 12 && 'hidden')}>已经到底了</span>
               )}
             </div>
           </>
@@ -377,12 +406,12 @@ export default function DiscoverPage(): JSX.Element {
                 setPick(null)
                 nav(`/detail/${s.sourceId}/${s.vod.vod_id}`)
               }}
-              className="flex min-h-12 items-center justify-between border-b border-white/[0.08] px-1 py-3 text-left transition hover:text-white last:border-0"
+              className="flex min-h-12 items-center justify-between gap-3 border-b border-border-subtle px-2 py-3 text-left transition hover:bg-surface-raised last:border-0"
             >
-              <span className="truncate text-[13px] font-medium text-slate-100">{s.sourceName}</span>
-              <span className="ml-3 shrink-0 px-2 py-0.5 text-[11px] text-slate-400">
-                {String(s.vod.vod_remarks ?? '高清')}
-              </span>
+              <span className="truncate text-body font-medium text-text-primary">{s.sourceName}</span>
+              {s.vod.vod_remarks != null && String(s.vod.vod_remarks).trim() !== '' && (
+                <span className="shrink-0 text-caption text-text-tertiary">{String(s.vod.vod_remarks).trim()}</span>
+              )}
             </button>
           ))}
         </div>

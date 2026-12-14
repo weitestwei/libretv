@@ -45,7 +45,7 @@ function MiniProgressControls({ live }: { live: boolean }): JSX.Element {
   const seek = useMusicStore((state) => state.seek)
   return (
     <div className="flex w-full min-w-0 max-w-[560px] items-center gap-2.5">
-      <span className="w-9 shrink-0 text-right font-mono text-[10px] tabular-nums text-slate-500">
+      <span className="w-9 shrink-0 text-right font-mono text-[12px] tabular-nums text-slate-500">
         {live ? 'LIVE' : formatTime(position)}
       </span>
       <MusicSlider
@@ -55,7 +55,7 @@ function MiniProgressControls({ live }: { live: boolean }): JSX.Element {
         disabled={live || duration <= 0}
         className="min-w-0 flex-1"
       />
-      <span className="w-9 shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
+      <span className="w-9 shrink-0 font-mono text-[12px] tabular-nums text-slate-500">
         {live ? '∞' : formatTime(duration)}
       </span>
     </div>
@@ -101,8 +101,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
       }}
       aria-label={playing ? '暂停' : '播放'}
       className={cx(
-        'flex shrink-0 items-center justify-center rounded-full bg-white text-ink-950 shadow-[0_8px_22px_-6px_rgba(255,255,255,0.45)] transition hover:scale-105 active:scale-95',
-        size === 34 ? 'h-[34px] w-[34px]' : 'h-9 w-9'
+        'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-ink-950 shadow-[0_8px_22px_-6px_rgba(255,255,255,0.45)] transition hover:scale-105 active:scale-95'
       )}
     >
       {buffering ? (
@@ -116,77 +115,67 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
   if (compact) {
     return (
       <>
-        <div className="shrink-0 px-3 pb-1">
-          <div className="tv-mini-player stream-panel relative overflow-hidden rounded-[8px]" data-accent="rose">
+        <div className="shrink-0 border-t border-border-subtle bg-canvas px-2 pb-1.5 pt-1">
+          <div className="tv-mini-player relative" data-accent="rose">
             <div className="absolute inset-x-0 top-0 h-[2px] bg-white/[0.08]">
               <MiniProgressBar live={live} />
             </div>
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={openNowPlaying}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') openNowPlaying()
-              }}
-              className="flex items-center gap-2.5 p-2 pr-2.5"
-            >
-              <div className="relative h-10 w-10 shrink-0">
-                <CoverArt track={track} label={false} rounded="rounded-xl" className="h-full w-full" />
-                {live && (
-                  <span className="absolute -right-1 -top-1 flex h-4 items-center gap-0.5 rounded-full border border-emerald-400/40 bg-ink-950 px-1 text-[7px] font-bold tracking-wide text-emerald-300">
-                    <span className="live-dot h-1 w-1" />
-                    LIVE
-                  </span>
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <p className="truncate text-[12.5px] font-medium text-slate-100">{track.title}</p>
-                  {track.preview && (
-                    <span className="shrink-0 rounded-full bg-amber-400/10 px-1.5 py-0.5 text-[8px] text-amber-300">
-                      试听
+            <div className="flex items-center gap-1.5 px-1 py-0.5">
+              <button
+                type="button"
+                onClick={openNowPlaying}
+                aria-label={`打开正在播放：${track.title}`}
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+              >
+                <div className="relative h-9 w-9 shrink-0">
+                  <CoverArt track={track} label={false} rounded="rounded-md" className="h-full w-full" />
+                  {live && (
+                    <span className="absolute -right-1 -top-1 flex h-5 items-center gap-0.5 rounded-full border border-emerald-400/40 bg-ink-950 px-1 text-[12px] font-medium text-emerald-300">
+                      <span className="live-dot h-1 w-1" />
+                      LIVE
                     </span>
                   )}
-                  {playing && !live && <Equalizer playing bars={3} className="h-2.5 text-accent-soft" />}
                 </div>
-                <p className="mt-0.5 truncate text-[10px] text-slate-500">
-                  {track.artist}
-                  <MiniTimeText live={live} />
-                </p>
-              </div>
-              {playButton(34)}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate text-[13px] font-medium text-text-primary">{track.title}</span>
+                    {track.preview && (
+                      <span className="shrink-0 rounded bg-amber-400/10 px-1.5 py-0.5 text-[12px] text-amber-300">
+                        试听
+                      </span>
+                    )}
+                    {playing && !live && <Equalizer playing bars={3} className="h-2.5 text-accent-soft" />}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[12px] text-text-tertiary">
+                    {track.artist}
+                    <MiniTimeText live={live} />
+                  </span>
+                </span>
+              </button>
+              {playButton(44)}
               <IconButton
                 icon="skip-next"
                 label="下一首"
                 size={16}
                 variant="ghost"
-                className="h-8 w-8"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  next()
-                }}
+                className="h-11 w-11"
+                onClick={() => next()}
               />
               <IconButton
                 icon="queue"
                 label="播放队列"
                 size={16}
                 variant="ghost"
-                className="h-8 w-8"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setQueueOpen(true)
-                }}
+                className="h-11 w-11"
+                onClick={() => setQueueOpen(true)}
               />
               <IconButton
                 icon="close"
                 label="关闭播放条"
                 size={14}
                 variant="ghost"
-                className="h-8 w-8"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  closePlayer()
-                }}
+                className="h-11 w-11"
+                onClick={closePlayer}
               />
             </div>
           </div>
@@ -198,49 +187,46 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
 
   return (
     <>
-      <div className="shrink-0 px-3 pb-2.5 pt-1">
-        <div className="tv-mini-player player-dock relative overflow-hidden" data-accent="rose">
+      <div className="shrink-0 px-0 pb-0 pt-0">
+        <div className="tv-mini-player player-dock relative overflow-hidden rounded-none border-x-0 border-b-0" data-accent="rose">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/35 to-transparent" />
           <div className="flex items-center gap-3 overflow-hidden px-3.5 py-2">
             {/* 曲目信息 */}
-            <div
-              role="button"
-              tabIndex={0}
+            <button
+              type="button"
               onClick={openNowPlaying}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') openNowPlaying()
-              }}
-              className="group flex min-w-0 max-w-[34%] shrink-0 cursor-pointer items-center gap-3 text-left lg:w-[27%]"
+              aria-label={`打开正在播放：${track.title}`}
+              className="group flex min-w-0 max-w-[34%] shrink-0 cursor-pointer items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 lg:w-[27%]"
             >
-              <div className="relative h-12 w-12 shrink-0">
-                <CoverArt track={track} label={false} rounded="rounded-xl" className="h-full w-full transition group-hover:scale-[1.04]" />
-                <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/45 opacity-0 transition group-hover:opacity-100">
+              <div className="relative h-11 w-11 shrink-0">
+                <CoverArt track={track} label={false} rounded="rounded-md" className="h-full w-full transition group-hover:scale-[1.04]" />
+                <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-md bg-black/45 opacity-0 transition group-hover:opacity-100">
                   <Icon name="maximize" size={14} className="text-white" />
                 </span>
                 {live && (
-                  <span className="absolute -right-1.5 -top-1.5 rounded-full border border-emerald-400/40 bg-ink-950 px-1.5 py-0.5 text-[7.5px] font-bold tracking-wide text-emerald-300">
+                  <span className="absolute -right-1.5 -top-1.5 rounded-full border border-emerald-400/40 bg-ink-950 px-1.5 py-0.5 text-[12px] font-medium text-emerald-300">
                     LIVE
                   </span>
                 )}
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <p className="truncate text-[13px] font-semibold text-slate-100 transition group-hover:text-accent-soft">
+              <span className="min-w-0">
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate text-[13px] font-semibold text-slate-100 transition group-hover:text-accent-soft">
                     {track.title}
-                  </p>
+                  </span>
                   {track.preview && (
-                    <span className="shrink-0 rounded-full border border-amber-400/20 bg-amber-400/10 px-1.5 py-0.5 text-[8px] font-medium text-amber-300">
+                    <span className="shrink-0 rounded-md border border-amber-400/20 bg-amber-400/10 px-1.5 py-0.5 text-[12px] font-medium text-amber-300">
                       试听
                     </span>
                   )}
                   {playing && !live && <Equalizer playing bars={3} className="h-2.5 text-accent-soft" />}
-                </div>
-                <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                </span>
+                <span className="mt-0.5 block truncate text-[12px] text-slate-400">
                   {track.artist}
                   {track.album ? ` · ${track.album}` : ''}
-                </p>
-              </div>
-            </div>
+                </span>
+              </span>
+            </button>
 
             {/* 控制区 */}
             <div className="hidden min-w-0 flex-1 flex-col items-center gap-1 md:flex">

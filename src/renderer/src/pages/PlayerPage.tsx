@@ -35,7 +35,7 @@ export default function PlayerPage(): JSX.Element {
   const toast = useAppStore((s) => s.toastShow)
   const settings = useAppStore((s) => s.settings)
   const upsertHistory = useAppStore((s) => s.upsertHistory)
-  const accentColor = ACCENTS.find((a) => a.id === getAccent())?.color ?? '#e44c34'
+  const accentColor = ACCENTS.find((a) => a.id === getAccent())?.color ?? '#c49652'
   const initialRate = getPlaybackRate()
 
   const [vod, setVod] = useState<VodItem | null>(null)

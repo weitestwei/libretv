@@ -14,10 +14,10 @@
   --ink-700: 58 59 60;
   --ink-600: 77 78 79;
 
-  --accent: 228 76 52;
-  --accent-soft: 255 128 99;
-  --accent-deep: 176 48 35;
-  --accent-2: 232 164 91;
+  --accent: 196 150 82;
+  --accent-soft: 236 203 136;
+  --accent-deep: 178 138 70;
+  --accent-2: 240 217 162;
 
   /* UI 2.0 semantic surface, border, text and status tokens */
   --bg-canvas: 12 13 14;
@@ -35,7 +35,7 @@
   --warning: 251 191 36;
   --danger: 248 113 113;
   --info: 96 165 250;
-  --mode-cinema: 228 76 52;
+  --mode-cinema: 196 150 82;
   --mode-music: 219 89 113;
   --mode-live: 52 211 153;
   --provider-netease: 236 65 65;
@@ -244,7 +244,7 @@ body::before {
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.055);
   }
 
-  /* 主按钮：强调色 → 深色强调色渐变，四套主题都保持白字对比度 */
+  /* 主按钮沿用主题渐变；影院暖金用深色前景，音乐页保留玫瑰色对比度 */
   .btn-accent-gradient {
     background-image: linear-gradient(160deg, rgb(var(--accent-soft)) 0%, rgb(var(--accent)) 46%, rgb(var(--accent-deep)) 100%);
     box-shadow:
@@ -424,7 +424,7 @@ body::before {
 
 .stream-sidebar .stream-nav-link {
   min-height: 40px !important;
-  /* Control tier (10px) */
+  justify-content: center !important;
   border-radius: 10px !important;
   font-size: 13px !important;
 }
@@ -433,7 +433,7 @@ body::before {
  * Active nav: soft accent wash (accent/14) + retained 3px accent bar.
  * Replaces the flat stripe-only treatment so the active state reads as a
  * filled control, not a rule line. Narrow (icon-only) windows keep the link
- * centred — see the `justify-content: center` rule below.
+ * centred by the base sidebar rule above; wide windows override it below.
  */
 .stream-nav-link[aria-current='page'] {
   border-color: transparent !important;
@@ -475,18 +475,15 @@ body::before {
 .stream-hero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.37fr);
-  align-items: center;
-  gap: clamp(24px, 4vw, 64px);
-  min-height: 410px;
-  margin-bottom: 34px;
-  padding: clamp(26px, 4vw, 58px);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  min-height: clamp(310px, 39vh, 410px);
+  margin-bottom: 30px;
+  padding: clamp(24px, 3.5vw, 48px);
   border: 1px solid var(--surface-line);
-  /* Poster/control tier: 10px, aligned with the graded radius scale below. */
-  border-radius: 10px;
-  background: linear-gradient(110deg, #1a1a19 0%, #151616 55%, #111213 100%);
+  border-radius: 18px;
+  background: #101214;
   overflow: hidden;
-  /* Editorial entrance; tv.css still tightens hero spacing on TV layout. */
   @apply animate-hero-in;
 }
 
@@ -501,20 +498,17 @@ body::before {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 28%;
-  /* Editorial large image: crisp (no blur) and present, kept legible by the
-     left-side dark gradient in ::after below. */
-  opacity: 0.6;
-  filter: saturate(1.05);
-  transform: scale(1.04);
+  object-position: center 32%;
+  opacity: 0.9;
+  filter: saturate(0.9);
 }
 
 .stream-hero-media::after {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgb(13 14 15 / 0.94) 0%, rgb(13 14 15 / 0.8) 38%, rgb(13 14 15 / 0.3) 68%, rgb(13 14 15 / 0.55) 100%),
-    linear-gradient(180deg, rgb(13 14 15 / 0.28) 0%, rgb(13 14 15 / 0) 42%, rgb(13 14 15 / 0.88) 100%);
+    linear-gradient(90deg, rgb(9 11 15 / 0.92) 0%, rgb(9 11 15 / 0.78) 36%, rgb(9 11 15 / 0.24) 72%, rgb(9 11 15 / 0.28) 100%),
+    linear-gradient(180deg, rgb(9 11 15 / 0.08) 0%, rgb(9 11 15 / 0.08) 43%, rgb(9 11 15 / 0.8) 100%);
   content: '';
 }
 
@@ -547,31 +541,100 @@ body::before {
   max-width: 680px;
 }
 
-.stream-hero-art {
-  position: relative;
+.hero-heading {
+  overflow-wrap: anywhere;
+}
+
+.stream-hero-portrait,
+.detail-hero-portrait .detail-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: clamp(24px, 4vw, 64px);
+}
+
+.stream-hero-art,
+.detail-hero-art {
+  grid-column: 2;
+  grid-row: 1;
+  z-index: 1;
   justify-self: end;
-  /* Outer breathing room so ring + shadow + tilt never crowd the copy. */
-  margin: 6px 6px 14px 0;
-  width: min(100%, 265px);
+  width: clamp(150px, 17vw, 238px);
   aspect-ratio: 2 / 3;
+  background: #1b1d20;
   border-radius: 10px;
-  background: #242526;
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.12),
+    0 0 0 1px rgb(255 255 255 / 0.16),
     0 30px 64px -18px rgb(0 0 0 / 0.62);
-  transform: rotate(1.5deg);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stream-hero-art img,
+.detail-hero-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.stream-hero-portrait .stream-hero-media img {
+  opacity: 0.58;
+  filter: saturate(0.55) blur(2px);
+  transform: scale(1.04);
+}
+
+.stream-hero-portrait .stream-hero-copy {
+  grid-column: 1;
+  grid-row: 1;
+  max-width: 720px;
+}
+
+.stream-hero-portrait .stream-hero-media::after {
+  background:
+    linear-gradient(90deg, rgb(9 11 15 / 0.88) 0%, rgb(9 11 15 / 0.75) 45%, rgb(9 11 15 / 0.38) 100%),
+    linear-gradient(180deg, rgb(9 11 15 / 0.08) 0%, rgb(9 11 15 / 0.22) 42%, rgb(9 11 15 / 0.82) 100%);
+}
+
+.detail-hero {
+  position: relative;
+  min-height: clamp(340px, 42vh, 440px);
+  margin-bottom: 30px;
+  border: 1px solid var(--surface-line);
+  border-radius: 18px;
+  background: #101214;
+  isolation: isolate;
   overflow: hidden;
 }
 
-.stream-hero-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.detail-overview {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: inherit;
+  align-items: end;
+  padding: clamp(24px, 4vw, 48px);
+}
+
+.detail-info {
+  width: min(100%, 880px);
+}
+
+.detail-hero-portrait .detail-backdrop img {
+  opacity: 0.46 !important;
+  filter: saturate(0.5) blur(2px);
+  transform: scale(1.04);
+}
+
+.detail-hero-portrait .detail-backdrop::after {
+  background:
+    linear-gradient(90deg, rgb(9 11 15 / 0.9) 0%, rgb(9 11 15 / 0.74) 55%, rgb(9 11 15 / 0.42) 100%),
+    linear-gradient(180deg, rgb(9 11 15 / 0.08) 0%, rgb(9 11 15 / 0.22) 42%, rgb(9 11 15 / 0.84) 100%);
 }
 
 .detail-backdrop {
   position: absolute;
   inset: 0;
+  z-index: -1;
   overflow: hidden;
   pointer-events: none;
 }
@@ -580,18 +643,17 @@ body::before {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 24%;
-  opacity: 0.34;
-  filter: blur(2px) saturate(1.04);
-  transform: scale(1.05);
+  object-position: center 32%;
+  opacity: 0.9;
+  filter: saturate(0.85);
 }
 
 .detail-backdrop::after {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, rgb(12 13 14 / 0.42) 0%, rgb(12 13 14 / 0.72) 52%, rgb(12 13 14) 100%),
-    linear-gradient(90deg, rgb(12 13 14 / 0.82) 0%, rgb(12 13 14 / 0.18) 62%, rgb(12 13 14 / 0.42) 100%);
+    linear-gradient(90deg, rgb(9 11 15 / 0.94) 0%, rgb(9 11 15 / 0.78) 38%, rgb(9 11 15 / 0.18) 76%, rgb(9 11 15 / 0.25) 100%),
+    linear-gradient(180deg, rgb(9 11 15 / 0.08) 0%, rgb(9 11 15 / 0.12) 32%, rgb(9 11 15 / 0.86) 100%);
   content: '';
 }
 
@@ -643,15 +705,16 @@ body::before {
 }
 
 /* Play affordance on hover (TV focus parity in tv.css): accent ground. */
-.media-poster-card:hover .media-poster-play {
+  .media-poster-card:hover .media-poster-play {
   background: rgb(var(--accent));
-  color: #fff;
+  color: rgb(var(--ink-1000));
 }
 
 /* Badge sits on the accent ground; progress bar gets rounded end-caps. */
 .media-poster-badge {
   border-radius: 4px;
   background: rgb(var(--accent)) !important;
+  color: rgb(var(--ink-1000));
 }
 
 .media-poster-art > div:last-child {
@@ -739,11 +802,6 @@ body::before {
     inset 0 1px 0 rgb(255 255 255 / 0.05);
 }
 
-.stream-sidebar .stream-nav-link {
-  justify-content: center !important;
-  border-radius: 6px !important;
-}
-
 .stream-sidebar .stream-nav-link[aria-current='page'] {
   /* Sidebar override of the global active wash above: same accent/14 fill,
      bar moved to the bottom edge so it reads as a filled cell, not a stripe.
@@ -754,6 +812,13 @@ body::before {
     rgb(var(--accent) / 0.06) 100%
   ) !important;
   box-shadow: inset 0 -2px 0 rgb(var(--accent)) !important;
+}
+
+.stream-sidebar .sidebar-system {
+  flex: none;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--surface-line);
 }
 
 .stream-sidebar .sidebar-health-rail {
@@ -886,6 +951,18 @@ body::before {
 
 :is(.stream-page, .stream-sheet-panel) .ui-button[class*='bg-accent/']:hover:not(:disabled) {
   color: rgb(var(--accent-soft));
+}
+
+/* Cinema's warm-gold actions use dark text; local rose music palettes keep white. */
+html[data-accent='cinema'] :is(.ui-button, .ui-icon-button)[class*='from-accent-soft'],
+html[data-accent='cinema'] .btn-accent,
+html[data-accent='cinema'] .btn-accent-gradient,
+html[data-accent='cinema'] .detail-resume-subtitle {
+  color: rgb(var(--ink-1000));
+}
+
+html[data-accent='cinema'] :is(.music-page, .music-now-page, [data-accent='rose']) :is(.ui-button, .ui-icon-button)[class*='from-accent-soft'] {
+  color: white;
 }
 
 .stream-page :is(input:not([type='checkbox']), textarea, select) {
@@ -1043,13 +1120,11 @@ html[data-tv='on'] :is(button, a, [role='button'], [tabindex]):focus-visible {
 
 @media (max-width: 850px) {
   .stream-hero {
-    grid-template-columns: minmax(0, 1fr) 150px;
-    gap: 18px;
-    min-height: 320px;
+    min-height: clamp(280px, 39vh, 360px);
     padding: 24px;
   }
-  .stream-hero-art {
-    width: 145px;
+  .detail-hero {
+    min-height: clamp(300px, 40vh, 380px);
   }
 }
 
@@ -1065,16 +1140,59 @@ html[data-tv='on'] :is(button, a, [role='button'], [tabindex]):focus-visible {
     font-size: 23px;
   }
   .stream-hero {
-    grid-template-columns: minmax(0, 1fr) 102px;
-    align-items: start;
-    gap: 14px;
-    min-height: 0;
-    margin-bottom: 25px;
-    padding: 19px 16px;
+    min-height: clamp(280px, 42vh, 360px);
+    margin-bottom: 24px;
+    padding: 22px 18px;
   }
-  .stream-hero-art {
-    width: 102px;
-    margin-top: 16px;
+  /* 窄屏只让标题和封面并排，简介、操作和进度使用整行。 */
+  .stream-hero-portrait,
+  .detail-hero-portrait .detail-overview {
+    grid-template-columns: minmax(0, 1fr) clamp(88px, 30%, 118px);
+    column-gap: 12px;
+    align-content: center;
+  }
+  .stream-hero-portrait .stream-hero-copy,
+  .detail-hero-portrait .detail-info {
+    display: contents;
+  }
+  .stream-hero-portrait .stream-hero-copy > *,
+  .detail-hero-portrait .detail-info > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+    z-index: 1;
+  }
+  .stream-hero-portrait .stream-hero-copy > .hero-heading,
+  .detail-hero-portrait .detail-info > .hero-heading {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .stream-hero-art,
+  .detail-hero-art {
+    width: 100%;
+  }
+  .hero-actions .ui-button {
+    flex-grow: 1;
+    min-height: 44px;
+    max-width: 100%;
+    padding-inline: 12px;
+  }
+  .hero-actions .ui-icon-button {
+    width: 44px;
+    height: 44px;
+  }
+  html:not([data-platform='android']) .detail-info .hero-actions > .ui-button:first-child {
+    flex-basis: 100%;
+  }
+  .stream-hero-portrait .stream-hero-media img {
+    opacity: 0.46;
+    filter: saturate(0.48) blur(2px);
+  }
+  .detail-hero {
+    min-height: clamp(310px, 48vh, 400px);
+    margin-bottom: 24px;
+  }
+  .detail-overview {
+    padding: 22px 18px;
   }
   .stream-shelf {
     margin-bottom: 26px;
@@ -1102,14 +1220,11 @@ html[data-tv='on'] :is(button, a, [role='button'], [tabindex]):focus-visible {
 /* 手机横屏/矮窗口：压缩 Hero，优先露出片名与操作 */
 @media (max-width: 900px) and (max-height: 500px) {
   .stream-hero {
-    grid-template-columns: minmax(0, 1fr) 108px;
-    gap: 14px;
-    min-height: 0;
-    padding: 16px 18px;
+    min-height: 230px;
+    padding: 18px;
   }
-  .stream-hero-art {
-    width: 108px;
-    margin-top: 0;
+  .detail-hero {
+    min-height: 280px;
   }
   .stream-hero-copy h2 {
     font-size: 24px !important;
@@ -1306,19 +1421,30 @@ html[data-tv='on'] :is(button, a, [role='button'], [tabindex]):focus-visible {
 .sidebar-scroll::-webkit-scrollbar {
   width: 0;
 }
-@media (max-height: 700px) {
+/* 矮窗口先收起状态卡与说明，把高度让给导航入口 */
+@media (max-height: 800px) {
   .sidebar-health,
   .sidebar-foot {
     display: none !important;
   }
 }
 @media (max-height: 620px) {
-  .sidebar-nav-link {
+  .stream-sidebar .stream-nav-link {
+    min-height: 36px !important;
     padding-top: 4px;
     padding-bottom: 4px;
   }
   .sidebar-scroll > div + div {
     margin-top: 4px !important;
+  }
+  .stream-sidebar .sidebar-system {
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+}
+@media (max-height: 560px) {
+  .sidebar-mode-switch {
+    display: none !important;
   }
 }
 @media (max-height: 480px) {
