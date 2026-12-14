@@ -1,26 +1,25 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>LibreTV 0.6.9 下载</title>
+<title>LibreTV 0.6.10 下载</title>
 <style>html{color-scheme:light;background:#fff}body{font:16px/1.6 system-ui,sans-serif;max-width:900px;margin:3rem auto;padding:0 1rem;color:#182334;background:#fff}a{color:#0756ba}li{margin:1rem 0}code{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f8;padding:1rem;border-radius:8px}small{color:#4b5563}</style></head>
-<body><h1>LibreTV 0.6.9</h1><p>发布时间：2026-12-11T04:56:21.810Z</p>
+<body><h1>LibreTV 0.6.10</h1><p>发布时间：2026-12-14T07:30:52.036Z</p>
 <p><strong>Windows 未签名手动安装（UNSIGNED-MANUAL）</strong>：请下载后核对 SHA-256，再手动安装。本版本不自动安装 Windows 更新。</p>
-<ul><li><a href="https://github.com/weitestwei/libretv/releases/download/v0.6.9/LibreTV-Setup-0.6.9-windows-x64-UNSIGNED-MANUAL.exe" download>Windows x64 安装版（未签名，手动安装）</a> · 121833113 bytes<br><small>SHA-256: <code>bbcc500ea6826bdfa2818b3f1b259bae04167df8de11edc2e60a72b0986df7dd</code></small></li>
-<li><a href="https://github.com/weitestwei/libretv/releases/download/v0.6.9/LibreTV-Portable-0.6.9-windows-x64-UNSIGNED-MANUAL.exe" download>Windows x64 便携版（未签名，手动安装）</a> · 110862458 bytes<br><small>SHA-256: <code>af2d67473fb7b9dce53abdeb1705b24ed73ab881d9e9c2b1faf9e4682ef2aab6</code></small></li>
-<li><a href="https://github.com/weitestwei/libretv/releases/download/v0.6.9/LibreTV-0.6.9-android-universal.apk" download>Android APK</a> · 6687534 bytes<br><small>SHA-256: <code>1c99a62922148fffef1fa074265968aeddb70409c1a706f49b9d3125d019bafa</code></small></li></ul><p><a href="./SHA256SUMS">SHA256SUMS</a> · <a href="./latest.json">版本清单</a></p>
+<ul><li><a href="https://github.com/weitestwei/libretv/releases/download/v0.6.10/LibreTV-Setup-0.6.10-windows-x64-UNSIGNED-MANUAL.exe" download>Windows x64 安装版（未签名，手动安装）</a> · 121834200 bytes<br><small>SHA-256: <code>911284feeba93209c520561f7e82ec9cdd7db1ae6788654af94d3282553d61ca</code></small></li>
+<li><a href="https://github.com/weitestwei/libretv/releases/download/v0.6.10/LibreTV-Portable-0.6.10-windows-x64-UNSIGNED-MANUAL.exe" download>Windows x64 便携版（未签名，手动安装）</a> · 110879544 bytes<br><small>SHA-256: <code>a57a246357de61be392a6cf11725a10d912112668f438ec88884adf3e26651e9</code></small></li>
+<li><a href="https://github.com/weitestwei/libretv/releases/download/v0.6.10/LibreTV-0.6.10-android-universal.apk" download>Android APK</a> · 6687662 bytes<br><small>SHA-256: <code>a0b52e8b55bcd64ddfc21a36ce0e4fb17cce02cad94a8829acd0cef9fd2bad1b</code></small></li></ul><p><a href="./SHA256SUMS">SHA256SUMS</a> · <a href="./latest.json">版本清单</a></p>
 <p>Android 请安装使用相同发布者签名的正式 APK。</p>
-<h2>更新说明</h2><pre>LibreTV 0.6.9
+<h2>更新说明</h2><pre>LibreTV 0.6.10
 
-界面设计升级与性能优化：
+界面细节修复：
 
-- 设计系统重构：统一 editorial 电影设计语言——Inter 优先字体栈、五档字阶（展示/标题/正文/说明）、圆角与阴影分级、cinema 缓动与页面/海报入场动画；修复旧扁平层误杀圆角、阴影与音乐极光的问题，首页 Hero 改为大图沉浸式、卡片与弹层统一柔和投影，按钮、侧栏、空态与六个核心页面视觉层级重塑。
-- 网络优化：桌面元数据请求启用连接复用与 DNS 短缓存，Android 网络层加 DNS 短 TTL 缓存（命中仍逐次复检策略），直播频道双端并行拉取，首次刷新不再被慢源串行拖死。
-- 播放优化：持续缓存加暂停刹车与 600 秒窗口（暂停停补、不再无上限下到片尾）、失败分片不再无限重试、切集轻量换源不重建播放器、桌面缓存 IO 去热化，Android WifiLock 加超时与暂停释放、缓存细粒度锁。
-- 流畅度：列表卡片 memo 化与稳定回调、搜索进度快照节流合并、音乐进度 1Hz 节流与会话小键持久化，长列表滚动与后台播放耗电明显改善。
+- 首页与影片详情遇到竖版海报时保持完整封面比例，不再被拉成横幅或裁掉人物。
+- 窄窗口下标题与封面并排，简介、播放按钮和续看进度改用整行宽度；详情页播放按钮不再与封面重叠。
+- 矮窗口优先保证侧栏导航可见，源管理与设置固定可达，不再被状态卡遮住。
+- 电视大屏布局的详情页恢复双列封面排版。
+- 换片或切换详情时保留已识别的海报布局，新图加载期间不再先塌回横幅再回弹。
 
-Android 正式版继续使用独立发布密钥签名，包名 io.github.weitestwei.libretv，版本 0.6.9 / 21，通用架构。Windows 安装版与便携版仍为 UNSIGNED-MANUAL（无发布者签名），可能触发 SmartScreen 提示。重要：已安装同包名 Debug 测试版的设备需先卸载测试版再安装正式版（数据会清空）；之后可应用内在线升级。
-
-验证：桌面 980 项离线测试与质量门禁通过，Android 离线单元测试 379 项（377 通过、2 跳过、0 失败），三件产物均经发布工具按版本/摘要/签名分类复验。真实 Android TV 设备与弱网长时播放回归仍待补充。
+Android 版本代码 22，包名与签名保持与 0.6.9 一致；Windows 为 UNSIGNED-MANUAL 手动分发包，需手动安装。
 </pre>
 <p>便携版请先退出旧版本再手动使用新版本。</p>
 </body></html>
