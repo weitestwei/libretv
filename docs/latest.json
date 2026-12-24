@@ -1,33 +1,33 @@
 {
   "schemaVersion": 1,
-  "version": "0.6.10",
-  "publishedAt": "2026-12-14T07:30:52.036Z",
-  "notes": "LibreTV 0.6.10\n\n界面细节修复：\n\n- 首页与影片详情遇到竖版海报时保持完整封面比例，不再被拉成横幅或裁掉人物。\n- 窄窗口下标题与封面并排，简介、播放按钮和续看进度改用整行宽度；详情页播放按钮不再与封面重叠。\n- 矮窗口优先保证侧栏导航可见，源管理与设置固定可达，不再被状态卡遮住。\n- 电视大屏布局的详情页恢复双列封面排版。\n- 换片或切换详情时保留已识别的海报布局，新图加载期间不再先塌回横幅再回弹。\n\nAndroid 版本代码 22，包名与签名保持与 0.6.9 一致；Windows 为 UNSIGNED-MANUAL 手动分发包，需手动安装。\n",
+  "version": "0.6.11",
+  "publishedAt": "2026-12-24T12:41:37.065Z",
+  "notes": "LibreTV 0.6.11\n\n音乐模块全新改版与多源聚合（参考开源 RuiC-MusicDock 音源体系）：\n\n- 音乐界面全面重设计：全新天青 / 紫罗兰音乐主题与毛玻璃面板、音乐舞台 Hero、音源广场、桌面双栏布局与手机端自适应布局；统一音乐导航与快速搜索。\n- 11 个公开音源聚合搜索（网易云、酷我、5sing、Audius、ccMixter、FMA、Jamendo、Wikimedia 默认开启；QQ 音乐、酷狗、Internet Archive 可手动开启）：并发搜索、逐源流式返回、单源 12 秒超时隔离；按标题/翻唱降权重排并支持筛选排序与 FLAC / SQ 音质徽标。\n- 商业源播放地址按需懒解析、切歌自动中止在途请求；歌词支持跨源匹配、全屏点击歌词跳转；底部迷你播放条显示当前歌词句。\n- 下载安全加固：商业平台曲目严格仅试听、不提供下载；开放曲库按曲目 CC 许可下载，拦截 HTML/错误页与试听片段，并按真实音频魔数修正文件后缀。\n- 新增受控原生音乐网络桥：仅允许公网 HTTP(S) 与逐跳 DNS 校验，禁止页面传 Cookie/Authorization，隔离会话 Cookie；Android 侧复用 NetworkPolicy 公网策略。\n- 顺带修复上游 flac.music.hi.cn 改版后的兼容参数（不再默认使用旧解析源）。\n\nAndroid 版本代码 23，包名 io.github.weitestwei.libretv，沿用独立发布密钥签名（可覆盖同包名正式版升级）。\nWindows 为 UNSIGNED-MANUAL 手动分发包（未签名、需手动安装并核对 SHA-256，不自动覆盖安装）。\n商业平台曲目的在线试听可用性取决于上游接口与所在网络对目标 IP 的连通性，请尊重各平台版权并支持正版。\n",
   "artifacts": [
     {
       "platform": "windows",
       "arch": "x64",
       "kind": "installer",
-      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.10/LibreTV-Setup-0.6.10-windows-x64-UNSIGNED-MANUAL.exe",
-      "sha256": "911284feeba93209c520561f7e82ec9cdd7db1ae6788654af94d3282553d61ca",
-      "size": 121834200
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.11/LibreTV-Setup-0.6.11-windows-x64-UNSIGNED-MANUAL.exe",
+      "sha256": "6b0311823d4e217dbb96982744ad416ab88b6ba6600a7fd05d22fea60a52f7a5",
+      "size": 121862149
     },
     {
       "platform": "windows",
       "arch": "x64",
       "kind": "portable",
-      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.10/LibreTV-Portable-0.6.10-windows-x64-UNSIGNED-MANUAL.exe",
-      "sha256": "a57a246357de61be392a6cf11725a10d912112668f438ec88884adf3e26651e9",
-      "size": 110879544
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.11/LibreTV-Portable-0.6.11-windows-x64-UNSIGNED-MANUAL.exe",
+      "sha256": "a81edb330b11779b4ad9675294f616ff5fbb8d29e4f620aaabe7f26f9dcc031c",
+      "size": 110909341
     },
     {
       "platform": "android",
       "arch": "universal",
       "kind": "apk",
-      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.10/LibreTV-0.6.10-android-universal.apk",
-      "sha256": "a0b52e8b55bcd64ddfc21a36ce0e4fb17cce02cad94a8829acd0cef9fd2bad1b",
-      "size": 6687662,
-      "versionCode": 22
+      "url": "https://github.com/weitestwei/libretv/releases/download/v0.6.11/LibreTV-0.6.11-android-universal.apk",
+      "sha256": "3cbec7dd25f760767a0a1eb4bb1ee6208e7f86901dc4c235406c2e2d79330e3d",
+      "size": 6722719,
+      "versionCode": 23
     }
   ]
 }
