@@ -11,6 +11,7 @@ import { formatTime, cx } from '../../lib/utils'
 import CoverArt from '../../components/music/CoverArt'
 import Equalizer, { BufferingBars } from '../../components/music/Equalizer'
 import MusicSlider from '../../components/music/MusicSlider'
+import MusicSourceBadge from '../../components/music/MusicSourceBadge'
 import QueueSheet from '../../components/music/QueueSheet'
 import TrackMenu from '../../components/music/TrackMenu'
 import EmptyState from '../../components/EmptyState'
@@ -165,7 +166,7 @@ export default function NowPlayingPage(): JSX.Element {
   }
 
   return (
-    <div className="music-now-page relative flex h-full min-h-0 flex-col overflow-hidden bg-ink-1000" data-accent="rose">
+    <div className="music-now-page music-now-studio relative flex h-full min-h-0 flex-col overflow-hidden bg-ink-1000" data-accent="rose">
       {/* 背景：封面模糊 + 渐变极光 */}
       <div className="pointer-events-none absolute inset-0">
         <div
@@ -183,7 +184,7 @@ export default function NowPlayingPage(): JSX.Element {
             className="absolute inset-0 h-full w-full scale-125 object-cover opacity-35 blur-[95px]"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-b from-ink-1000/45 via-ink-1000/80 to-ink-1000" />
+        <div className="absolute inset-0" style={{ backgroundImage: 'linear-gradient(135deg, rgba(6,14,26,0.78) 0%, rgba(8,15,28,0.86) 50%, rgba(10,12,24,0.92) 100%)' }} />
         <div className="music-aurora absolute -left-32 top-[-18%] h-[420px] w-[420px] rounded-full bg-accent/25 blur-[120px]" />
         <div className="music-aurora music-aurora-slow absolute -right-24 bottom-[-12%] h-[380px] w-[380px] rounded-full bg-fuchsia-500/20 blur-[130px]" />
         <div className="music-grain absolute inset-0 opacity-[0.08]" />
@@ -262,7 +263,7 @@ export default function NowPlayingPage(): JSX.Element {
                 <div className="absolute inset-[11%] rounded-full border border-white/[0.07]" />
                 <div className="absolute inset-[18%] rounded-full border border-white/[0.04]" />
                 <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_210deg,transparent_0deg,rgba(255,255,255,0.1)_40deg,transparent_90deg,transparent_250deg,rgba(255,255,255,0.06)_300deg,transparent_340deg)]" />
-                <div className="absolute left-1/2 top-1/2 h-[34%] w-[34%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-900/90 ring-1 ring-white/15" />
+                <div className="now-disc-label absolute left-1/2 top-1/2 h-[34%] w-[34%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-900/90 ring-1 ring-white/15" />
                 <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/50" />
               </div>
               <CoverArt
@@ -277,6 +278,7 @@ export default function NowPlayingPage(): JSX.Element {
                 <span className="rounded-full border border-white/15 bg-black/30 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-200 backdrop-blur-xl">
                   {SOURCE_LABEL[track.source] ?? '音乐'}
                 </span>
+                <MusicSourceBadge provider={track.provider} quality={track.quality} showSource={false} showQuality size="sm" />
                 {track.preview && (
                   <span className="rounded-full border border-amber-300/35 bg-amber-400/10 px-2.5 py-1 text-[9px] font-semibold tracking-wide text-amber-200">
                     30 秒试听
@@ -372,8 +374,13 @@ export default function NowPlayingPage(): JSX.Element {
                       ref={(node) => {
                         lineRefs.current[index] = node
                       }}
+                      onClick={() => {
+                        if (synced && line.time >= 0) seek(line.time)
+                      }}
+                      title={synced && line.time >= 0 ? `跳转到 ${formatTime(line.time)}` : undefined}
                       className={cx(
                         'px-1 py-2 text-center text-[14px] leading-relaxed transition-all duration-300 lg:text-left lg:text-[15px]',
+                        synced && line.time >= 0 && 'now-lyric-interactive',
                         isActive
                           ? 'scale-[1.03] text-[19px] font-bold text-white drop-shadow-[0_0_20px_rgba(99,179,255,0.5)] lg:text-[21px]'
                           : synced

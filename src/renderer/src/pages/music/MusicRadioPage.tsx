@@ -8,6 +8,7 @@ import Equalizer from '../../components/music/Equalizer'
 import FilterChip from '../../components/music/FilterChip'
 import { RadioCard } from '../../components/music/MusicCards'
 import AddTrackDialog from '../../components/music/AddTrackDialog'
+import MusicNav from '../../components/music/MusicNav'
 import Button from '../../components/ui/Button'
 import Icon from '../../components/ui/Icon'
 import IconButton from '../../components/ui/IconButton'
@@ -37,7 +38,8 @@ export default function MusicRadioPage(): JSX.Element {
   const customCount = curatedStations.length - builtinCount
 
   return (
-    <div className="music-page stream-page music-radio-page" data-accent="rose">
+    <div className="music-page stream-page music-radio-page music-studio" data-accent="rose">
+      <MusicNav active="radio" />
       <header className="mb-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

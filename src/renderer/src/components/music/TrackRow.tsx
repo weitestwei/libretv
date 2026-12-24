@@ -1,10 +1,12 @@
 import { memo, type KeyboardEvent, type ReactNode } from 'react'
 import type { MusicTrack } from '../../music/types'
-import { onlineBadgeLabel } from '../../music/online'
+import { canDownloadTrack } from '../../music/download'
 import { useMusicStore } from '../../state/music'
+import { useAppStore } from '../../state/app'
 import { formatTime, cx } from '../../lib/utils'
 import CoverArt from './CoverArt'
 import Equalizer from './Equalizer'
+import MusicSourceBadge from './MusicSourceBadge'
 import Icon from '../ui/Icon'
 import IconButton from '../ui/IconButton'
 
@@ -24,6 +26,40 @@ interface Props {
   onFavorite?: (track: MusicTrack) => void
 }
 
+/** 行内下载按钮：独立订阅下载状态，避免进度刷新整行 */
+function TrackDownloadButton({ track }: { track: MusicTrack }): JSX.Element {
+  const downloadingThis = useMusicStore((state) => state.downloadingId === track.id)
+  const progress = useMusicStore((state) => (downloadingThis ? state.downloadProgress : 0))
+  const downloadingOther = useMusicStore((state) => Boolean(state.downloadingId) && state.downloadingId !== track.id)
+  const addOnlineTracks = useMusicStore((state) => state.addOnlineTracks)
+  const downloadTrack = useMusicStore((state) => state.downloadTrack)
+  const toast = useAppStore((state) => state.toastShow)
+
+  return (
+    <IconButton
+      icon="download"
+      label={downloadingThis ? `下载中 ${Math.round(progress * 100)}%` : '下载到本地'}
+      size={14}
+      variant="ghost"
+      disabled={downloadingOther}
+      className={cx('h-8 w-8', downloadingThis && 'text-sky-300')}
+      title={downloadingThis ? `下载中 ${Math.round(progress * 100)}%` : '下载到本地音乐库'}
+      onClick={(event) => {
+        event.stopPropagation()
+        if (downloadingThis || downloadingOther) return
+        addOnlineTracks([track])
+        void downloadTrack(track.id)
+          .then((result) => {
+            toast(result.duplicate ? '这首已经在本地音乐库中' : '已下载到本地音乐库', 'success')
+          })
+          .catch((reason: unknown) => {
+            toast(reason instanceof Error ? reason.message : '下载失败', 'error')
+          })
+      }}
+    />
+  )
+}
+
 function TrackRow({
   track,
   queue,
@@ -37,8 +73,6 @@ function TrackRow({
 }: Props): JSX.Element {
   const currentId = useMusicStore((state) => state.currentId)
   const playing = useMusicStore((state) => state.playing)
-  // 布尔选择器：只关心「本曲是否收藏」，收藏任意他曲时本行选择结果不变，不触发重渲染。
-  // （父组件未传 isFav 且收藏状态全网共享 store 内，改为在此处收敛，不扩散到两个调用方签名。）
   const favorite = useMusicStore((state) => state.favorites.includes(track.id))
   const playTrack = useMusicStore((state) => state.playTrack)
   const toggle = useMusicStore((state) => state.toggle)
@@ -46,6 +80,7 @@ function TrackRow({
 
   const active = currentId === track.id
   const isPlaying = active && playing
+  const downloadAllowed = !compact && canDownloadTrack(track).ok
 
   const play = (): void => {
     if (active) {
@@ -73,10 +108,10 @@ function TrackRow({
       onClick={play}
       onKeyDown={onKeyDown}
       className={cx(
-        'group relative flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2 outline-none transition duration-200',
+        'group relative flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 outline-none transition duration-200',
         active
-          ? 'border-accent/30 bg-gradient-to-r from-accent/[0.14] via-accent/[0.04] to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-          : 'border-transparent hover:border-white/[0.06] hover:bg-white/[0.045] focus-visible:ring-2 focus-visible:ring-accent/60'
+          ? 'border-accent/35 bg-gradient-to-r from-accent/[0.16] via-accent/[0.06] to-transparent'
+          : 'border-transparent hover:border-white/[0.08] hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-accent/60'
       )}
     >
       {active && (
@@ -93,10 +128,10 @@ function TrackRow({
         </span>
       )}
 
-      <div className={cx('relative shrink-0', compact ? 'h-9 w-9' : 'h-11 w-11')}>
+      <div className={cx('relative shrink-0', compact ? 'h-10 w-10' : 'h-11 w-11 sm:h-12 sm:w-12')}>
         <CoverArt
           track={track}
-          rounded={compact ? 'rounded-lg' : 'rounded-xl'}
+          rounded="rounded-xl"
           label={false}
           className="h-full w-full"
         />
@@ -116,7 +151,7 @@ function TrackRow({
 
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <p className={cx('truncate text-[13.5px]', active ? 'font-semibold text-white' : 'font-medium text-slate-200')}>
+          <p className={cx('truncate', compact ? 'text-[13px]' : 'text-[13.5px]', active ? 'font-semibold text-white' : 'font-medium text-slate-100')}>
             {track.title}
           </p>
           {track.radio && (
@@ -125,31 +160,36 @@ function TrackRow({
             </span>
           )}
           {track.source === 'local' && (
-            <span className="hidden shrink-0 rounded-full border border-white/[0.08] bg-white/[0.05] px-1.5 py-0.5 text-[8.5px] text-slate-400 sm:inline">
+            <span className="shrink-0 rounded-md border border-white/[0.1] bg-white/[0.05] px-1.5 py-0.5 text-[9px] text-slate-300">
               本地
             </span>
           )}
-          {track.source === 'online' && (
-            <span
-              className={cx(
-                'shrink-0 rounded-full px-1.5 py-0.5 text-[8.5px] font-medium',
-                track.preview
-                  ? 'border border-amber-400/20 bg-amber-400/10 text-amber-300'
-                  : 'border border-fuchsia-400/20 bg-fuchsia-500/10 text-fuchsia-300'
-              )}
-            >
-              {onlineBadgeLabel(track)}
+        </div>
+        <div className="mt-1 flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-[11.5px] text-slate-400">
+            {track.artist}
+            {showAlbum && track.album ? ` · ${track.album}` : ''}
+          </p>
+          {!track.radio && track.source === 'online' && (
+            <span className="shrink-0">
+              <MusicSourceBadge
+                provider={track.provider}
+                quality={track.quality}
+                preview={track.preview}
+                license={track.license}
+              />
+            </span>
+          )}
+          {track.source !== 'online' && track.quality && track.quality !== 'unknown' && (
+            <span className="shrink-0">
+              <MusicSourceBadge quality={track.quality} showSource={false} />
             </span>
           )}
         </div>
-        <p className="mt-0.5 truncate text-[11px] text-slate-500">
-          {track.artist}
-          {showAlbum && track.album ? ` · ${track.album}` : ''}
-        </p>
       </div>
 
       {!compact && (
-        <span className="hidden w-14 shrink-0 text-right font-mono text-[11px] tabular-nums text-slate-500 md:block">
+        <span className="hidden w-12 shrink-0 text-right font-mono text-[11px] tabular-nums text-slate-500 sm:block">
           {track.radio ? '直播' : track.duration > 0 ? formatTime(track.duration) : '--:--'}
         </span>
       )}
@@ -159,13 +199,14 @@ function TrackRow({
         label={favorite ? '取消收藏' : '收藏'}
         size={14}
         variant="ghost"
-        className={cx('h-8 w-8', favorite && 'text-rose-400 hover:text-rose-300')}
+        className={cx('h-8 w-8 shrink-0', favorite && 'text-rose-400 hover:text-rose-300')}
         onClick={(event) => {
           event.stopPropagation()
           if (onFavorite) onFavorite(track)
           else toggleFavorite(track.id)
         }}
       />
+      {downloadAllowed && <TrackDownloadButton track={track} />}
       {trailing}
       {onMore && (
         <IconButton
@@ -173,7 +214,7 @@ function TrackRow({
           label="更多操作"
           size={15}
           variant="ghost"
-          className="h-8 w-8"
+          className="h-8 w-8 shrink-0"
           onClick={(event) => {
             event.stopPropagation()
             onMore(track)
@@ -184,7 +225,4 @@ function TrackRow({
   )
 }
 
-// memo 化：列表父层只在 items 变化时重渲染，行 props（track 引用、queue 数组）稳定时跳过重渲染。
-// 注意：调用方若内联传入 queue={items.map(...)}（新数组）或 trailing（新节点），浅比较会失效 → 功能无变化、
-// 仅少一次跳过机会；当前两处音乐页调用方即属此形态，未改其签名（清单外文件不扩散）。
 export default memo(TrackRow)

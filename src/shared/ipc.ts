@@ -55,6 +55,8 @@ export const IPC = {
   // 音乐自定义音源（主进程读取，绕过渲染层 CORS）
   musicFetch: 'music:fetch-text',
   musicPost: 'music:post-form',
+  musicRequest: 'music:request',
+  musicProbeAudio: 'music:probe-audio',
   // 在线音乐下载（主进程拉流，绕过音频 CDN 的 CORS 限制）
   musicFetchAudio: 'music:fetch-audio',
   musicSaveAudio: 'music:save-audio',

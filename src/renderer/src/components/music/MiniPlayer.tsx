@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMusicStore } from '../../state/music'
 import { cx, formatTime } from '../../lib/utils'
@@ -6,6 +6,10 @@ import CoverArt from './CoverArt'
 import Equalizer, { BufferingBars } from './Equalizer'
 import MusicSlider from './MusicSlider'
 import QueueSheet from './QueueSheet'
+import { activeLyricIndex, isSyncedLyrics, parseLrc } from '../../music/lyrics'
+import { canDownloadTrack } from '../../music/download'
+import { useAppStore } from '../../state/app'
+import MusicSourceBadge from './MusicSourceBadge'
 import Icon from '../ui/Icon'
 import IconButton from '../ui/IconButton'
 
@@ -35,6 +39,45 @@ function MiniTimeText({ live }: { live: boolean }): JSX.Element {
     <>
       {!live && duration > 0 ? ` · ${formatTime(position)} / ${formatTime(duration)}` : ''}
     </>
+  )
+}
+
+/** 底部歌词跑马灯：独立订阅 position 与当前曲歌词，只在当前行变化时更新文字 */
+function MiniLyricLine({ trackId, fallback }: { trackId: string; fallback: string }): JSX.Element {
+  const position = useMusicStore((state) => state.position)
+  const lyrics = useMusicStore((state) => state.tracks.find((item) => item.id === trackId)?.lyrics)
+  const lines = useMemo(() => parseLrc(lyrics), [lyrics])
+  const active = isSyncedLyrics(lines) ? activeLyricIndex(lines, position) : -1
+  const text = active >= 0 && lines[active]?.text ? lines[active].text : fallback
+  return (
+    <span className={active >= 0 ? 'mini-lyric-ticker block truncate' : 'block truncate'}>
+      {text}
+    </span>
+  )
+}
+
+function MiniDownloadButton({ trackId }: { trackId: string }): JSX.Element | null {
+  const track = useMusicStore((state) => state.tracks.find((item) => item.id === trackId))
+  const addOnlineTracks = useMusicStore((state) => state.addOnlineTracks)
+  const downloadTrack = useMusicStore((state) => state.downloadTrack)
+  const downloadingId = useMusicStore((state) => state.downloadingId)
+  const toast = useAppStore((state) => state.toastShow)
+  if (!track || !canDownloadTrack(track).ok) return null
+  return (
+    <IconButton
+      icon="download"
+      label="下载到本地"
+      size={15}
+      variant="ghost"
+      disabled={Boolean(downloadingId)}
+      className="hidden h-8 w-8 text-sky-300/90 sm:inline-flex"
+      onClick={() => {
+        addOnlineTracks([track])
+        void downloadTrack(track.id)
+          .then((r) => toast(r.duplicate ? '这首已经在本地音乐库中' : '已下载到本地音乐库', 'success'))
+          .catch((e: unknown) => toast(e instanceof Error ? e.message : '下载失败', 'error'))
+      }}
+    />
   )
 }
 
@@ -116,7 +159,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
     return (
       <>
         <div className="shrink-0 border-t border-border-subtle bg-canvas px-2 pb-1.5 pt-1">
-          <div className="tv-mini-player relative" data-accent="rose">
+          <div className="tv-mini-player music-player-studio relative" data-accent="rose">
             <div className="absolute inset-x-0 top-0 h-[2px] bg-white/[0.08]">
               <MiniProgressBar live={live} />
             </div>
@@ -147,7 +190,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
                     {playing && !live && <Equalizer playing bars={3} className="h-2.5 text-accent-soft" />}
                   </span>
                   <span className="mt-0.5 block truncate text-[12px] text-text-tertiary">
-                    {track.artist}
+                    {live ? track.artist : <MiniLyricLine trackId={track.id} fallback={track.artist} />}
                     <MiniTimeText live={live} />
                   </span>
                 </span>
@@ -188,7 +231,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
   return (
     <>
       <div className="shrink-0 px-0 pb-0 pt-0">
-        <div className="tv-mini-player player-dock relative overflow-hidden rounded-none border-x-0 border-b-0" data-accent="rose">
+        <div className="tv-mini-player player-dock music-player-studio relative overflow-hidden rounded-none border-x-0 border-b-0" data-accent="rose">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/35 to-transparent" />
           <div className="flex items-center gap-3 overflow-hidden px-3.5 py-2">
             {/* 曲目信息 */}
@@ -196,7 +239,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
               type="button"
               onClick={openNowPlaying}
               aria-label={`打开正在播放：${track.title}`}
-              className="group flex min-w-0 max-w-[34%] shrink-0 cursor-pointer items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 lg:w-[27%]"
+              className="group flex min-w-0 max-w-[58%] flex-1 cursor-pointer items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 lg:w-[27%]"
             >
               <div className="relative h-11 w-11 shrink-0">
                 <CoverArt track={track} label={false} rounded="rounded-md" className="h-full w-full transition group-hover:scale-[1.04]" />
@@ -221,9 +264,11 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
                   )}
                   {playing && !live && <Equalizer playing bars={3} className="h-2.5 text-accent-soft" />}
                 </span>
-                <span className="mt-0.5 block truncate text-[12px] text-slate-400">
-                  {track.artist}
-                  {track.album ? ` · ${track.album}` : ''}
+                <span className="mt-0.5 flex items-center gap-2 text-[12px] text-slate-400">
+                  <span className="min-w-0 flex-1">
+                    {live ? `${track.artist}${track.album ? ` · ${track.album}` : ''}` : <MiniLyricLine trackId={track.id} fallback={`${track.artist}${track.album ? ` · ${track.album}` : ''}`} />}
+                  </span>
+                  <MusicSourceBadge provider={track.provider} quality={track.quality} showSource={false} />
                 </span>
               </span>
             </button>
@@ -263,6 +308,7 @@ export default function MiniPlayer({ compact = false }: Props): JSX.Element | nu
             </div>
             {/* 右侧 */}
             <div className="hidden shrink-0 items-center gap-0.5 md:flex">
+              <MiniDownloadButton trackId={track.id} />
               <IconButton
                 icon={favorite ? 'heart-filled' : 'heart'}
                 label={favorite ? '取消收藏' : '收藏'}

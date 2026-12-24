@@ -119,7 +119,7 @@ describe('browser music provider redirects', () => {
     const [url, init] = vi.mocked(fetch).mock.calls[0]
     expect(url).toBe('https://flac.music.hi.cn/ajax.php?act=search')
     expect(init?.method).toBe('POST')
-    expect(init?.body?.toString()).toBe('platform=kuwo&keyword=a+%26+b&page=2&size=10')
+    expect(init?.body?.toString()).toBe('platform=myhkw&type=kw&keyword=a+%26+b&page=2&size=10')
   })
 
   it('retains redirect:error for custom FLAC browser forms', async () => {
@@ -308,7 +308,7 @@ describe('native FLAC compatibility', () => {
     vi.stubGlobal('window', { libretv: { music: { postForm } } })
     await expect(searchFlac('test')).resolves.toEqual([])
     expect(postForm).toHaveBeenCalledWith('https://flac.music.hi.cn/ajax.php?act=search', {
-      platform: 'kuwo', keyword: 'test', page: 1, size: 20
+      platform: 'myhkw', type: 'kw', keyword: 'test', page: 1, size: 20
     })
     expect(fetch).not.toHaveBeenCalled()
   })

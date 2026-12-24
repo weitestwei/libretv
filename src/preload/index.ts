@@ -3,6 +3,7 @@ import { IPC } from '@shared/ipc'
 import type { SearchPageRequest, SearchPageResponse, SearchProgress } from '@shared/search'
 import type { UpdateStatus } from '@shared/updates'
 import type { NativePlayParams, ResolvePlayParams, RouteDiscoveryResult, SourceConfig, StealthEnterPayload, StealthHotkeyStatus, VideoCacheStatus } from '@shared/types'
+import type { MusicBridgeProbeRequest, MusicBridgeProbeResponse, MusicBridgeRequest, MusicBridgeTextResponse } from '@shared/musicBridge'
 
 const api = {
   sources: {
@@ -138,8 +139,14 @@ const api = {
     /** 发送表单请求，主进程无 CORS 与安全限制 */
     postForm: (url: string, form: Record<string, string | number | undefined>): Promise<string> =>
       ipcRenderer.invoke(IPC.musicPost, { url, form }),
+    /** 多音源受控请求（自定义 Referer/Origin/UA/表单，原生层校验公网与安全限制） */
+    request: (payload: MusicBridgeRequest): Promise<MusicBridgeTextResponse> =>
+      ipcRenderer.invoke(IPC.musicRequest, payload),
+    /** 只取音频前 2KB 做文件头与体积预检（识别假音频/HTML 错误页） */
+    probeAudio: (payload: MusicBridgeProbeRequest): Promise<MusicBridgeProbeResponse> =>
+      ipcRenderer.invoke(IPC.musicProbeAudio, payload),
     /** 下载在线音频字节（主进程拉流，绕过 CORS） */
-    fetchAudio: (payload: { url: string; fileName?: string }): Promise<{
+    fetchAudio: (payload: { url: string; fileName?: string; headers?: Record<string, string> }): Promise<{
       token: string
       /** 桌面端用 base64 传输，避免 TypedArray 跨 contextBridge 的兼容问题 */
       data?: string

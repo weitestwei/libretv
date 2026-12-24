@@ -2,7 +2,7 @@
 
 export type MusicSource = 'demo' | 'local' | 'url' | 'radio' | 'online'
 
-/** 在线音源提供方：全部为公开 API / 官方试听，不接入破解或盗链接口 */
+/** 在线音源提供方：公开 API、官方试听与 CC 授权曲库 */
 export const ONLINE_PROVIDERS = [
   'audius',
   'itunes',
@@ -11,13 +11,39 @@ export const ONLINE_PROVIDERS = [
   'archive',
   'wikimedia',
   'netease',
+  'kuwo',
+  'qq',
+  'kugou',
+  'fivesing',
+  'jamendo',
+  'ccmixter',
+  'fma',
   'flac'
 ] as const
 
 export type OnlineProvider = (typeof ONLINE_PROVIDERS)[number]
 
+export type MusicQuality = 'flac' | '320k' | '192k' | '128k' | 'unknown'
+
+export interface MusicAudioChoice {
+  url: string
+  ext: string
+  quality: MusicQuality
+  bitrate?: number
+  size?: number
+}
+
 export function isOnlineProvider(value: unknown): value is OnlineProvider {
   return ONLINE_PROVIDERS.some((provider) => provider === value)
+}
+
+/** 需要在播放/下载时懒解析新地址的音源（vkey/CDN 直链有时效，不能持久化后直接复用） */
+export const LAZY_RESOLVE_PROVIDERS = new Set<OnlineProvider>([
+  'archive', 'flac', 'netease', 'kuwo', 'qq', 'kugou', 'fivesing', 'fma'
+])
+
+export function isLazyResolveProvider(provider?: OnlineProvider): boolean {
+  return Boolean(provider && LAZY_RESOLVE_PROVIDERS.has(provider))
 }
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -61,6 +87,14 @@ export interface MusicTrack {
   radio?: boolean
   description?: string
   tags?: string[]
+  /** 音质档位（flac / 320k / 192k / 128k / unknown） */
+  quality?: MusicQuality
+  /** 标称码率 kbps（已知时提供） */
+  bitrate?: number
+  /** 音源适配器的长期稳定元数据（不存短效 vkey/CDN URL 或 Cookie），用于持久化后恢复懒解析 */
+  providerMeta?: Record<string, string | number>
+  /** CC / 开放许可源自带的可选音频直链（如 ccMixter 的 FLAC / MP3） */
+  audioChoices?: MusicAudioChoice[]
   /** 无损音乐（FLAC）特有元数据，用于按需解析直链与歌词 */
   flacMeta?: {
     time?: number | string

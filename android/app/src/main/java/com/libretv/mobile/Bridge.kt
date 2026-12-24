@@ -43,6 +43,7 @@ import com.libretv.mobile.playback.PlaybackService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.RandomAccessFile
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -485,6 +486,9 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
                     ok(Http.requestText(request, timeoutMs = 15000, maxBytes = 2 * 1024 * 1024))
                 }
             }
+            // 多音源受控请求与音频文件头预检：与桌面端一致，只走 Http.callFactory 公网策略
+            "music.request" -> musicRequest(args)
+            "music.probeAudio" -> musicProbeAudio(args)
             // 在线音乐下载：原生拉流，避免音频 CDN 的 CORS 限制
             "music.downloadStart" -> musicDownloadStart(args)
             "music.downloadChunk" -> musicDownloadChunk(args)
@@ -1378,10 +1382,7 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
         val limit = 80L * 1024 * 1024
         val request = okhttp3.Request.Builder()
             .url(url)
-            .apply {
-                addHeader("User-Agent", musicSourceUa)
-                addHeader("Accept", "audio/*,*/*;q=0.8")
-            }
+            .apply { applyMusicHeaders(this, sanitizeMusicHeaders(args.optJSONObject("headers")), "audio/*,*/*;q=0.8") }
             .build()
         val call = Http.callFactory().newCall(request)
         call.timeout().timeout(180_000, TimeUnit.MILLISECONDS)
@@ -1420,8 +1421,14 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
                 return errorJson("音频文件为空")
             }
             val contentType = resp.header("Content-Type")
-            val fileName = sanitizeAudioName(args.optString("fileName"))
+            val rawName = sanitizeAudioName(args.optString("fileName"))
                 ?: defaultAudioName(url, contentType)
+            val ext = sniffMusicAudioFile(file)
+            val fileName = if (ext.isNotBlank()) {
+                rawName.substringBeforeLast('.', rawName) + "." + ext
+            } else {
+                rawName
+            }
             musicDownloads[token] = MusicDownload(file, total, contentType, fileName)
             if (!io.isCurrentWork) {
                 musicDownloads.remove(token)?.file?.delete()
@@ -1436,6 +1443,181 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
                 }
             )
         }
+    }
+
+    private val musicAllowedHeaders = mapOf(
+        "referer" to "Referer",
+        "origin" to "Origin",
+        "user-agent" to "User-Agent",
+        "accept" to "Accept",
+        "range" to "Range",
+        "x-requested-with" to "X-Requested-With",
+        "x-jam-version" to "X-Jam-Version",
+        "x-jam-call" to "X-Jam-Call"
+    )
+
+    private fun sanitizeMusicHeaders(raw: JSONObject?): Map<String, String> {
+        if (raw == null) return emptyMap()
+        if (raw.length() > 12) throw IllegalArgumentException("音乐源请求头数量过多")
+        val result = linkedMapOf<String, String>()
+        val keys = raw.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val canonical = musicAllowedHeaders[key.lowercase()]
+                ?: throw IllegalArgumentException("不支持的音乐源请求头：" + key.take(40))
+            val value = raw.optString(key, "").trim()
+            val limit = if (canonical == "User-Agent") 1024 else 2048
+            if (value.isBlank() || value.length > limit || value.any { it == '\r' || it == '\n' || it.code == 0 }) {
+                throw IllegalArgumentException("音乐源请求头无效")
+            }
+            result[canonical] = value
+        }
+        return result
+    }
+
+    private fun applyMusicHeaders(
+        builder: okhttp3.Request.Builder,
+        headers: Map<String, String>,
+        defaultAccept: String
+    ) {
+        val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+            ?: musicSourceUa
+        val accept = headers.entries.firstOrNull { it.key.equals("Accept", ignoreCase = true) }?.value
+            ?: defaultAccept
+        builder.addHeader("User-Agent", ua)
+        builder.addHeader("Accept", accept)
+        headers.forEach { (key, value) ->
+            if (!key.equals("User-Agent", ignoreCase = true) && !key.equals("Accept", ignoreCase = true)) {
+                builder.addHeader(key, value)
+            }
+        }
+    }
+
+    private fun musicRequest(args: JSONObject): String = try {
+        val url = args.optString("url", "").trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            throw IllegalArgumentException("仅支持 http/https 地址")
+        }
+        val method = if (args.optString("method", "GET").equals("POST", ignoreCase = true)) "POST" else "GET"
+        val headers = sanitizeMusicHeaders(args.optJSONObject("headers"))
+        val timeoutMs = args.optLong("timeoutMs", 15000L).coerceIn(1000L, 30000L)
+        val maxBytes = args.optLong("maxBytes", 8L * 1024 * 1024).coerceIn(1024L, 16L * 1024 * 1024).toInt()
+        val builder = okhttp3.Request.Builder().url(url)
+        applyMusicHeaders(builder, headers, "application/json, text/plain, */*")
+        if (method == "POST") {
+            val form = args.optJSONObject("form") ?: JSONObject()
+            if (form.length() > 64) throw IllegalArgumentException("表单字段过多")
+            val body = okhttp3.FormBody.Builder()
+            val keys = form.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = form.optString(key, "")
+                if (key.isBlank() || key.length > 128 || value.length > 8192) {
+                    throw IllegalArgumentException("表单字段无效")
+                }
+                body.add(key, value)
+            }
+            builder.post(body.build())
+        }
+        val request = builder.build()
+        val call = Http.callFactory().newCall(request)
+        call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+        call.execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("音源返回 HTTP " + response.code)
+            val body = response.body ?: throw java.io.IOException("音源响应为空")
+            val bytes = body.bytes()
+            if (bytes.size > maxBytes) throw java.io.IOException("音乐源响应过大")
+            val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+            val decoded = bytes.toString(charset)
+            ok(JSONObject().apply {
+                put("text", decoded)
+                put("contentType", body.contentType()?.toString() ?: "application/json; charset=UTF-8")
+                put("status", response.code)
+            })
+        }
+    } catch (e: Exception) {
+        errorJson(e.message ?: "音乐源请求失败")
+    }
+
+    private fun musicProbeAudio(args: JSONObject): String = try {
+        val url = args.optString("url", "").trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            throw IllegalArgumentException("仅支持 http/https 地址")
+        }
+        val headers = sanitizeMusicHeaders(args.optJSONObject("headers"))
+        val timeoutMs = args.optLong("timeoutMs", 12000L).coerceIn(1000L, 30000L)
+        val request = okhttp3.Request.Builder()
+            .url(url)
+            .apply { applyMusicHeaders(this, headers, "audio/*,*/*;q=0.8") }
+            .header("Range", headers.entries.firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value ?: "bytes=0-2047")
+            .build()
+        val call = Http.callFactory().newCall(request)
+        call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+        call.execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("音频探测 HTTP " + response.code)
+            val body = response.body ?: throw java.io.IOException("音频探测响应为空")
+            val out = ByteArrayOutputStream()
+            body.byteStream().use { input ->
+                val buffer = ByteArray(2048)
+                while (out.size() < 2048) {
+                    val read = input.read(buffer, 0, minOf(buffer.size, 2048 - out.size()))
+                    if (read <= 0) break
+                    out.write(buffer, 0, read)
+                }
+            }
+            val bytes = out.toByteArray()
+            val contentType = response.header("Content-Type")
+            val contentRange = response.header("Content-Range") ?: ""
+            val totalMatch = Regex("/(\\d+)\\s*$").find(contentRange)
+            val totalSize = totalMatch?.groupValues?.get(1)?.toLongOrNull()
+                ?: body.contentLength().takeIf { it > 0 } ?: bytes.size.toLong()
+            val magic = sniffMusicAudioExt(bytes)
+            val mime = contentType?.lowercase() ?: ""
+            val ext = magic.ifBlank {
+                when {
+                    "flac" in mime -> "flac"
+                    "wav" in mime -> "wav"
+                    "ogg" in mime || "opus" in mime -> "ogg"
+                    "mp4" in mime || "m4a" in mime -> "m4a"
+                    "aac" in mime -> "aac"
+                    else -> "mp3"
+                }
+            }
+            val ok = bytes.isNotEmpty() && (magic.isNotBlank() || !mime.startsWith("text/html"))
+            ok(JSONObject().apply {
+                put("ok", ok)
+                put("status", response.code)
+                put("contentType", contentType ?: JSONObject.NULL)
+                put("totalSize", totalSize)
+                put("ext", ext)
+            })
+        }
+    } catch (e: Exception) {
+        errorJson(e.message ?: "音频探测失败")
+    }
+
+    private fun sniffMusicAudioFile(file: File): String = try {
+        file.inputStream().use { input ->
+            val head = ByteArray(16)
+            val read = input.read(head)
+            sniffMusicAudioExt(if (read == head.size) head else head.copyOf(read.coerceAtLeast(0)))
+        }
+    } catch (_: Exception) {
+        ""
+    }
+
+    private fun sniffMusicAudioExt(head: ByteArray): String {
+        if (head.size >= 4) {
+            if (head[0] == 0x66.toByte() && head[1] == 0x4c.toByte() && head[2] == 0x61.toByte() && head[3] == 0x43.toByte()) return "flac"
+            if (head[0] == 0x49.toByte() && head[1] == 0x44.toByte() && head[2] == 0x33.toByte()) return "mp3"
+            if (head[0] == 0x4f.toByte() && head[1] == 0x67.toByte() && head[2] == 0x67.toByte() && head[3] == 0x53.toByte()) return "ogg"
+            if (head[0] == 0x52.toByte() && head[1] == 0x49.toByte() && head[2] == 0x46.toByte() && head[3] == 0x46.toByte()) return "wav"
+            if (head[0] == 0x46.toByte() && head[1] == 0x4f.toByte() && head[2] == 0x52.toByte() && head[3] == 0x4d.toByte()) return "aiff"
+            if (head[0] == 0x1a.toByte() && head[1] == 0x45.toByte() && head[2] == 0xdf.toByte() && head[3] == 0xa3.toByte()) return "webm"
+        }
+        if (head.size >= 8 && head[4] == 0x66.toByte() && head[5] == 0x74.toByte() && head[6] == 0x79.toByte() && head[7] == 0x70.toByte()) return "m4a"
+        if (head.size >= 2 && head[0] == 0xff.toByte() && (head[1].toInt() and 0xe0) == 0xe0) return "mp3"
+        return ""
     }
 
     private fun musicDownloadChunk(args: JSONObject): String {

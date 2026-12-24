@@ -12,7 +12,7 @@
  *
  * 第三方聚合结果不等于官方平台接口或授权声明；使用者应自行核验内容权利与当地规则。
  */
-import type { MusicTrack, OnlineProvider } from './types'
+import { isLazyResolveProvider, type MusicTrack, type OnlineProvider } from './types'
 import { hashString, paletteIndexFor } from './catalog'
 import {
   fetchBoundedText,
@@ -47,6 +47,13 @@ export const PROVIDER_LABEL: Record<OnlineProvider, string> = {
   archive: 'Internet Archive',
   wikimedia: 'Wikimedia Commons',
   netease: '网易云流行',
+  kuwo: '酷我音乐',
+  qq: 'QQ 音乐',
+  kugou: '酷狗音乐',
+  fivesing: '5sing 原创',
+  jamendo: 'Jamendo CC',
+  ccmixter: 'ccMixter CC',
+  fma: '自由音乐档案',
   flac: '无损高品质'
 }
 
@@ -56,6 +63,13 @@ const PROVIDER_BADGE: Partial<Record<OnlineProvider, string>> = {
   archive: 'ARCHIVE',
   wikimedia: 'WIKI',
   netease: '网易云',
+  kuwo: 'KUWO',
+  qq: 'QQ',
+  kugou: 'KUGOU',
+  fivesing: '5SING',
+  jamendo: 'JAMENDO',
+  ccmixter: 'CCMIX',
+  fma: 'FMA',
   flac: 'FLAC'
 }
 
@@ -911,7 +925,7 @@ export async function resolveArchiveTrack(
 export function isResolvableOnlineTrack(
   track: Pick<MusicTrack, 'url' | 'provider'>
 ): boolean {
-  return Boolean(track.url) || track.provider === 'archive' || track.provider === 'flac'
+  return Boolean(track.url) || track.provider === 'archive' || isLazyResolveProvider(track.provider)
 }
 
 // ==================== Wikimedia Commons（公有领域 / CC） ====================
@@ -1598,6 +1612,8 @@ export const FLAC_SUGGESTIONS = [
 ] as const
 
 interface FlacRawTrack {
+  media_id?: string
+  platform?: string
   id?: string | number
   name?: string
   artist?: string
@@ -1647,8 +1663,30 @@ async function flacPost<T>(
         ).libretv
       : undefined
 
+  const flacHeaders = {
+    Origin: endpoint,
+    Referer: `${endpoint}/`,
+    'X-Requested-With': 'XMLHttpRequest'
+  }
   let rawText: string
-  if (bridge?.music?.postForm) {
+  const musicBridge = typeof window !== 'undefined'
+    ? (window as unknown as { libretv?: { music?: { request?: (req: unknown) => Promise<{ text: string }> } } }).libretv?.music
+    : undefined
+  if (musicBridge?.request) {
+    try {
+      rawText = (await musicBridge.request({
+        url,
+        method: 'POST',
+        headers: flacHeaders,
+        form: params,
+        timeoutMs: timeout,
+        maxBytes: FLAC_MAX_BYTES
+      })).text
+    } catch (error) {
+      throwIfAborted(signal)
+      throw new Error(`原生请求失败：${(error as Error)?.message || String(error)}`)
+    }
+  } else if (bridge?.music?.postForm) {
     try {
       rawText = await readBoundedBridgeText(() => bridge.music!.postForm!(url, params), {
         signal,
@@ -1670,7 +1708,8 @@ async function flacPost<T>(
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-        Accept: 'application/json'
+        Accept: 'application/json',
+        ...flacHeaders
       },
       body: form,
       signal,
@@ -1698,7 +1737,8 @@ export function mapFlacTrack(raw: unknown): MusicTrack | null {
   const artist = (item.artist ?? '').trim() || '未知歌手'
   if (!title) return null
 
-  const songId = item.id != null ? String(item.id).trim() : ''
+  const rawId = item.id != null ? String(item.id).trim() : ''
+  const songId = item.media_id?.trim() || rawId
   if (!songId) return null
 
   const id = `flac-${songId}`
@@ -1709,9 +1749,10 @@ export function mapFlacTrack(raw: unknown): MusicTrack | null {
 
   const minfo = Array.isArray(item.minfo) ? item.minfo : []
   const hasFlac = minfo.some((m) => m.format?.toLowerCase() === 'flac')
-  const tags: string[] = ['无损']
-  if (hasFlac) tags.push('FLAC')
+  const tags: string[] = []
+  if (hasFlac) tags.push('FLAC', '无损')
   else if (item.hasSQ || minfo.some((m) => Number(m.bitrate) >= 320)) tags.push('SQ 320K')
+  else tags.push('解析源')
 
   const durationSec =
     typeof item.duration === 'number'
@@ -1755,10 +1796,11 @@ export async function searchFlac(
   return cached(
     key,
     async () => {
-      const data = await flacPost<{ list?: unknown[]; total?: number }>(
+      const data = await flacPost<{ list?: unknown[]; total?: number | null }>(
         'search',
         {
-          platform: 'kuwo',
+          platform: 'myhkw',
+          type: 'kw',
           keyword,
           page,
           size
@@ -1818,8 +1860,8 @@ export async function resolveFlacTrack(
     }>(
       'getUrl',
       {
-        platform: 'kuwo',
-        songid: songId,
+        platform: 'myhkw',
+        songid: songId.includes(':') ? songId : `myhkw:kw:${songId}`,
         format: chosenFormat,
         bitrate: chosenBitrate,
         time: track.flacMeta?.time,
@@ -1860,8 +1902,8 @@ export async function fetchFlacLyric(
     const data = await flacPost<string>(
       'getLyric',
       {
-        platform: 'kuwo',
-        songid: songId,
+        platform: 'myhkw',
+        songid: songId.includes(':') ? songId : `myhkw:kw:${songId}`,
         time,
         sign
       },

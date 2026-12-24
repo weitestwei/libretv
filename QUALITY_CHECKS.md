@@ -1,6 +1,33 @@
 # 工程验证记录
 
-## 当前验证（0.6.10 / 22，2026-12-14）
+## 当前验证（0.6.11 / 23，2026-12-24）
+
+本轮为音乐模块重构与界面重设计，未放宽发布签名、局域网默认拒绝或渲染进程不授权策略：
+
+- **音乐舞台与多源界面重设计**：新增 `Music Studio` 主题（天青/紫罗兰，覆盖 `.music-page` 及 Android `[data-platform='android'] [data-accent='rose']` 旧变量，保持 `prefs.ts` 主题枚举不变）；新增音乐导航胶囊与快速搜索、舞台 Hero 与实时歌词继续聆听卡、音源广场；发现页重构为「多源聚合 / 开放整曲 / 网易云流行」三视图与逐源流式状态芯片；曲库/电台/歌单详情统一新视觉；全屏播放器修正 `.now-vinyl` 被旧样式压成 14px 方角导致的方盘旋转问题，新增点击歌词跳转；迷你播放条新增当前歌词行滚动与音质徽标。新增自定义音源（JSON/M3U/PLS/RSS）导入/同步/删除弹窗。
+- **音源接入（参考 MusicDock）**：`src/renderer/src/music/providers/` 新增 11 个源适配器（默认开 8：netease/kuwo/fivesing/audius/ccmixter/wikimedia/jamendo/fma；默认关 3：qq/kugou/archive）。逐源 12 秒超时隔离、流式返回、重排降权翻唱/伴奏与音质归一化；商业源播放地址按需懒解析并在切歌时中止在途请求，持久化恢复时不复用旧直链。`flac.music.hi.cn` 上游迁移至 `myhkw` 后的参数已适配（`platform=myhkw`、Referer/Origin、`media_id`），但不再作为多源聚合默认源。
+- **版权与下载安全**：商业源（netease/kuwo/qq/kugou/fivesing）及旧 flac 解析源禁止下载；CC/开放许可源按 `license` 展示并允许下载（Audius 仍要求艺术家 `downloadable=true`）。下载经主进程错误页/魔数拦截与后缀修正，写入 IndexedDB 前再校验 16KB 下限与真实时长/码率，拦截试听片段。
+- **网络策略**：新增 `src/main/music-http.ts` 与 `src/shared/musicBridge.ts`：白名单请求头（禁止页面传 Cookie/Authorization），独立内存 Session 隔离 Cookie，公网全量 DNS 校验、手动重定向逐跳复检与跨源清理站点头、字节上限读取；Chromium 失败回退 `fetchWithTimeout` pinned 直连。Android `Bridge.kt` 新增 `music.request` / `music.probeAudio` 并扩展下载 headers，全部经 `Http.callFactory()` 走既有 NetworkPolicy 公网策略。无任何新增局域网授权入口，渲染层权限未被用作授权依据。
+- **全量门禁**：`npm run verify:github` 完整通过：类型检查；Vitest **70 个文件 / 1060 项**全部通过（含新增 providers、useProviderSearch、musicBridge、downloadSafety、resultFilter 与音乐状态懒解析测试；首轮全量运行中 `music.test.ts` 的 A→B→A flac 歌词竞态用例因 `mustReResolve` 误覆盖 flac 原分支失败，修正限定范围后完整门禁重跑全绿；更早一次全量运行仅 `homeCache.catalog.test.ts` 收尾删除临时目录出现 Windows EPERM 句柄竞争，单独复跑通过）；质量工具 72 项（71 通过、1 项 Windows 符号链接权限跳过）；桌面生产构建、fresh Android Web、Android Debug 单测（**46 类 / 379 项，377 通过、2 项真实网络测试禁用跳过、0 失败**）、Debug APK inspect（`io.github.weitestwei.libretv`、0.6.11 / 23、`debuggable=true`）全部通过。
+- **真实应用 GUI 与网络实测（隔离临时 userData，真实 IPC 与真实上游）**：
+  - 首页点击「播放全部」真实播放 SoundHelix（`readyState=4`，`currentTime` 推进 > 1.6s）。
+  - 多源搜索 `lofi` 逐源返回，约 2 秒出现 48 首合并结果（网易云 12、Audius 12、Jamendo 12、FMA 12；酷我、5sing 与当时返回 502 的 ccMixter 被隔离标为「不可用」）。
+  - 通过「可下载 CC」筛选真实下载一首开放曲库曲目：完整完成懒解析、原生拉流、文件头/时长校验与 IndexedDB 入库（toast「已下载到本地音乐库」，曲库列表可见）。
+  - CC 曲目通过懒解析真实播放推进（`readyState=4`，`currentTime > 1.4s`）；构造带 LRC 的持久化曲目恢复后歌词正确高亮，点击第 5 行歌词后播放位置跳至约 17 秒。
+  - 1440×920 与 420×780 下首页、多源搜索、全屏播放器横向溢出均为 0（`scrollWidth === clientWidth`）。Android Web 构建（`build:android:web`）在手机尺寸 390×844 下截图验证排版与主题变量生效。
+  - **当前测试环境网络限制（如实记录）**：本机出口代理 `127.0.0.1:7897` 为海外机房 IP，直连与经代理访问中国大陆域名（`music.163.com`、`search.kuwo.cn`、`mobi.kuwo.cn`、`c.y.qq.com`、`u.y.qq.com`、`m.kugou.com`、`5sing.kugou.com`）均在 TCP/TLS 阶段被重置（`ECONNRESET` / `ERR_CONNECTION_CLOSED`）；酷我 CDN（`kw-er.kuwo.cn`）亦被重置；GD 音乐台镜像被 Cloudflare 挑战页拦截。因此网易云搜索结果列表（经海外 Meting 节点）可展示，但其音频 CDN 在当前海外出口下未能实测播通；国内商业源播放链路在国内正常宽带下的实机表现待用户网络验收。Audius（5/5 探针 200）、FMA（fileUrl 200 `ID3`）、Jamendo（Openverse 检索，流 200 `ID3`）、Wikimedia（200 `OggS`）与 ccMixter（部分时段 200 `ID3`、测试后期上游 nginx 502）均为实测状态。
+  - `online-playback-check.cjs` 已更新到新版多源页（开放源严格推进；商业源与电台默认报告外部可达性并支持严格模式环境变量）。自定义音源弹窗经类型检查与解析器单测覆盖，真实公网清单 URL 的 UI 导入流程未做端到端验收；未运行任何 Windows 安装器、未做 Android 真机覆盖安装升级与弱网长时播放验收。
+- **产物核验（Windows 包内 `app.asar` 与 APK 内 Web bundle 均已解包确认包含新版 `music:request` 主进程桥与新版音乐页面代码）**：
+  - Windows 安装版：121,862,149 bytes / SHA-256 `6b0311823d4e217dbb96982744ad416ab88b6ba6600a7fd05d22fea60a52f7a5`，内嵌版本精确 0.6.11、`NotSigned`（UNSIGNED-MANUAL）。
+  - Windows 便携版：110909341 bytes / SHA-256 `a81edb330b11779b4ad9675294f616ff5fbb8d29e4f620aaabe7f26f9dcc031c`，内嵌版本精确 0.6.11、`NotSigned`（UNSIGNED-MANUAL）。
+  - Android 正式签名 APK：6722719 bytes / SHA-256 `3cbec7dd25f760767a0a1eb4bb1ee6208e7f86901dc4c235406c2e2d79330e3d`，`io.github.weitestwei.libretv`、0.6.11 / 23、`debuggable=false`、签名 `verified`、非 Debug，公开证书 SHA-256 沿用批准指纹 `60f2ed652b4b9e329d34c1cdba578a28f6bf4cd5e46b97edab425a224909a06f`（与同包名 0.6.7~0.6.10 正式版签名连续，可覆盖升级）。
+- 本地发布目录 `release/github-update-0.6.11/`（平铺安装包、`latest.json`、`SHA256SUMS`、`index.html`）与公开源码快照 `release/github-source-0.6.11/`（423 文件 / 4,463,380 bytes，含 `docs/`）均已生成并经工具链二次哈希/版本/报告核验。
+
+
+---
+
+
+## 0.6.10 / 22 历史验证（2026-12-14）
 
 - 本版本为界面细节修复，不改播放内核与网络策略：①首页与详情的竖版海报按原始比例完整显示（封面 `object-fit: contain`），不再被拉成横幅或裁掉人物；②≤639px 宽窗口只让标题与封面并排，简介、操作按钮与续看进度使用整行宽度，详情主按钮不再与封面重叠；③矮窗口（≤800px 高）先收起侧栏状态卡与说明，源管理/设置保持固定可点，收藏与下载首屏可见；④电视布局的通用 flex 规则不再覆盖竖版详情网格；⑤换片时保留已识别的海报布局，新图加载期间不塌回单列。
 - `npm run verify:github` 完整通过：类型检查、55 个文件 / 990 项 Vitest、质量门禁 72 项（71 通过、1 项因 Windows 文件符号链接权限跳过）、桌面生产构建、fresh Android Web、Android Debug 单测（真实网络测试禁用）、Debug APK 构建与 inspect；Debug APK 为 `io.github.weitestwei.libretv`、0.6.10 / 22。

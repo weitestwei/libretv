@@ -27,6 +27,15 @@ export function canDownloadTrack(track: MusicTrack): DownloadCheck {
   if (track.provider === 'netease') {
     return { ok: false, reason: '网易云只提供在线播放，受版权限制不能保存' }
   }
+  if (
+    track.provider === 'kuwo' ||
+    track.provider === 'qq' ||
+    track.provider === 'kugou' ||
+    track.provider === 'fivesing' ||
+    track.provider === 'flac'
+  ) {
+    return { ok: false, reason: '商业平台曲目仅提供在线试听，不提供下载保存，请通过正版平台支持作者' }
+  }
   if (track.provider === 'itunes') {
     return { ok: false, reason: 'Apple 试听片段受版权限制，不能保存' }
   }
@@ -37,7 +46,9 @@ export function canDownloadTrack(track: MusicTrack): DownloadCheck {
     track.provider === 'openverse' ||
     track.provider === 'archive' ||
     track.provider === 'wikimedia' ||
-    track.provider === 'flac'
+    track.provider === 'ccmixter' ||
+    track.provider === 'fma' ||
+    track.provider === 'jamendo'
   ) {
     return { ok: true }
   }
@@ -92,14 +103,15 @@ export type DownloadProgress = (ratio: number) => void
 export async function fetchTrackAudio(
   track: MusicTrack,
   url: string,
-  onProgress?: DownloadProgress
+  onProgress?: DownloadProgress,
+  headers?: Record<string, string>
 ): Promise<AudioDownload> {
   const music = window.libretv?.music
   const suggested = suggestFileName(track, url)
 
   if (music?.fetchAudio) {
     onProgress?.(0.05)
-    const result = await music.fetchAudio({ url, fileName: suggested })
+    const result = await music.fetchAudio({ url, fileName: suggested, headers })
     const bytes =
       result.bytes instanceof Uint8Array
         ? result.bytes

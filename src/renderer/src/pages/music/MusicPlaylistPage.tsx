@@ -8,6 +8,7 @@ import { formatTime, cx } from '../../lib/utils'
 import { PlaylistCover } from '../../components/music/CoverArt'
 import TrackRow from '../../components/music/TrackRow'
 import TrackMenu from '../../components/music/TrackMenu'
+import MusicNav from '../../components/music/MusicNav'
 import EmptyState from '../../components/EmptyState'
 import Button from '../../components/ui/Button'
 import Icon from '../../components/ui/Icon'
@@ -86,7 +87,8 @@ export default function MusicPlaylistPage(): JSX.Element {
   }
 
   return (
-    <div className="music-page stream-page" data-accent="rose">
+    <div className="music-page stream-page music-studio" data-accent="rose">
+      <MusicNav active="library" />
       <div className="mb-3.5 flex items-center gap-2">
         <IconButton icon="chevron-left" label="返回" variant="soft" onClick={() => nav(-1)} />
         <span className="text-[11px] text-slate-500">歌单</span>

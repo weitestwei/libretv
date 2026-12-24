@@ -95,7 +95,7 @@ export function parseHttpUrl(value: string, base?: string): URL {
   return parsed
 }
 
-function isPublicAddress(address: string, family: number): boolean {
+export function isPublicAddress(address: string, family: number): boolean {
   if (isIP(address) !== family) return false
   if (family === 4) return !blockedV4.check(address, 'ipv4')
   return family === 6 && globalV6.check(address, 'ipv6') && !blockedV6.check(address, 'ipv6')

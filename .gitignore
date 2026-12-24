@@ -14,3 +14,11 @@ android/keystore/
 .DS_Store
 Thumbs.db
 .ui-review/
+.tmp/
+.zcode/
+.npmrc
+nul
+resp.bin
+design-proposal/
+gui-test-screenshots/
+android/app/src/main/assets/web/

@@ -63,7 +63,7 @@ export default function Sidebar(): JSX.Element {
   ]
   const music: NavItem[] = [
     { to: '/music', label: '音乐首页', icon: 'music', end: true },
-    { to: '/music/discover', label: '在线发现', icon: 'compass' },
+    { to: '/music/discover', label: '多源搜索', icon: 'compass' },
     { to: '/music/library', label: '我的音乐', icon: 'library' },
     { to: '/music/radio', label: '电台', icon: 'radio' },
     { to: '/music/recent', label: '最近播放', icon: 'clock', badge: musicRecents.length },

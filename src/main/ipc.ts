@@ -47,6 +47,13 @@ import {
   responseLocalNetworkOrigin, sourceLocalNetworkOrigin
 } from './http'
 import { refererFromApi } from '@shared/vod'
+import {
+  ensureAudioFileExtension,
+  fetchMusicAudio,
+  probeMusicAudio,
+  requestMusicText
+} from './music-http'
+import type { MusicBridgeProbeRequest, MusicBridgeRequest } from '@shared/musicBridge'
 import { DYXIA_ROUTE_REQUIRED_MESSAGE, isCatalogSource, isDyxiaSource, isSupportedSource, validRouteId } from '@shared/dyxia'
 import { discoverDyxiaRoutes } from './dyxiaDiscovery'
 import { dyxiaHome } from './dyxiaApi'
@@ -1079,18 +1086,21 @@ export function registerIpc(isTrustedSender: (event: IpcMainInvokeEvent) => bool
   )
 
   // 在线音乐下载：主进程拉流，绕过音频 CDN 不返回 CORS 头的限制
+  handle(IPC.musicRequest, (_e, payload: MusicBridgeRequest) => requestMusicText(payload))
+
+  handle(IPC.musicProbeAudio, (_e, payload: MusicBridgeProbeRequest) => probeMusicAudio(payload))
+
   const audioDownloads = new Map<
     string,
     { buffer: Buffer; contentType?: string; fileName: string; at: number }
   >()
-  const AUDIO_DOWNLOAD_LIMIT = 80 * 1024 * 1024
   const AUDIO_DOWNLOAD_TTL = 10 * 60 * 1000
 
   handle(
     IPC.musicFetchAudio,
     async (
       _e,
-      payload: { url?: string; fileName?: string }
+      payload: { url?: string; fileName?: string; headers?: Record<string, string> }
     ): Promise<{
       token: string
       data: string
@@ -1098,62 +1108,30 @@ export function registerIpc(isTrustedSender: (event: IpcMainInvokeEvent) => bool
       contentType?: string
       fileName: string
     }> => {
-      const target = String(payload?.url ?? '').trim()
-      let parsed: URL
-      try {
-        parsed = new URL(target)
-      } catch {
-        throw new Error('音频地址无效')
+      const { bytes, contentType } = await fetchMusicAudio(payload ?? {})
+      const buffer = Buffer.from(bytes)
+      const suggested =
+        String(payload?.fileName ?? '')
+          .replace(/[\\/:*?"<>|\r\n]+/g, '_')
+          .trim()
+          .slice(0, 120) || 'audio'
+      const fileName = ensureAudioFileExtension(suggested, bytes, contentType)
+      const token = randomUUID()
+      audioDownloads.set(token, {
+        buffer,
+        contentType,
+        fileName,
+        at: Date.now()
+      })
+      for (const [key, value] of audioDownloads) {
+        if (Date.now() - value.at > AUDIO_DOWNLOAD_TTL) audioDownloads.delete(key)
       }
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        throw new Error('仅支持 http/https 音频地址')
-      }
-
-      try {
-        const response = await fetchWithTimeout(
-          parsed.toString(),
-          {
-            headers: { ...buildHeaders(undefined), Accept: 'audio/*,*/*;q=0.8' },
-            redirect: 'follow',
-            timeoutMs: 120000,
-            maxBytes: AUDIO_DOWNLOAD_LIMIT
-          },
-          120000
-        )
-        if (!response.ok) throw new Error(`下载失败 HTTP ${response.status}`)
-        const bytes = await readBoundedBytes(response, {
-          maxBytes: AUDIO_DOWNLOAD_LIMIT,
-          totalTimeoutMs: 120000,
-          idleTimeoutMs: 30000
-        })
-        if (bytes.byteLength === 0) throw new Error('音频文件为空')
-
-        const contentType = response.headers.get('content-type') ?? undefined
-        const fileName =
-          String(payload?.fileName ?? '')
-            .replace(/[\\/:*?"<>|\r\n]+/g, '_')
-            .trim()
-            .slice(0, 120) || 'audio.mp3'
-        const token = randomUUID()
-        audioDownloads.set(token, {
-          buffer: Buffer.from(bytes),
-          contentType,
-          fileName,
-          at: Date.now()
-        })
-        // 清理过期缓存，避免用户反复取消保存时占内存
-        for (const [key, value] of audioDownloads) {
-          if (Date.now() - value.at > AUDIO_DOWNLOAD_TTL) audioDownloads.delete(key)
-        }
-        return {
-          token,
-          data: Buffer.from(bytes).toString('base64'),
-          size: bytes.byteLength,
-          contentType,
-          fileName
-        }
-      } catch (error) {
-        throw error
+      return {
+        token,
+        data: buffer.toString('base64'),
+        size: buffer.byteLength,
+        contentType,
+        fileName
       }
     }
   )

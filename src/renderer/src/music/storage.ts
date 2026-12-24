@@ -13,7 +13,7 @@ import type {
   PersistedMusic,
   RepeatMode
 } from './types'
-import { isOnlineProvider } from './types'
+import { isLazyResolveProvider, isOnlineProvider } from './types'
 
 const STORAGE_KEY = 'libretv.music.v1'
 /** 播放位置小键：仅会话（曲目/队列/进度），高频节流写入，避免每 5 秒重序列化含歌词的曲库主包 */
@@ -157,6 +157,37 @@ function sanitizeFlacMeta(raw: unknown): MusicTrack['flacMeta'] {
   return Object.values(meta).some((value) => value !== undefined) ? meta : undefined
 }
 
+function sanitizeProviderMeta(raw: unknown): MusicTrack['providerMeta'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const out: Record<string, string | number> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>).slice(0, 24)) {
+    if (!key || key.length > 48) continue
+    if (typeof value === 'string' && value.length <= 1024) out[key] = value
+    else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+function sanitizeAudioChoices(raw: unknown): MusicTrack['audioChoices'] {
+  if (!Array.isArray(raw)) return undefined
+  const out: NonNullable<MusicTrack['audioChoices']> = []
+  for (const item of raw.slice(0, 8)) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const entry = item as Record<string, unknown>
+    const url = asString(entry.url)
+    if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) continue
+    const q = entry.quality
+    out.push({
+      url,
+      ext: asString(entry.ext) ?? 'mp3',
+      quality: q === 'flac' || q === '320k' || q === '192k' || q === '128k' ? q : 'unknown',
+      bitrate: typeof entry.bitrate === 'number' ? entry.bitrate : undefined,
+      size: typeof entry.size === 'number' ? entry.size : undefined
+    })
+  }
+  return out.length ? out : undefined
+}
+
 function sanitizeTrack(raw: unknown): MusicTrack | null {
   if (!raw || typeof raw !== 'object') return null
   const item = raw as Record<string, unknown>
@@ -175,8 +206,14 @@ function sanitizeTrack(raw: unknown): MusicTrack | null {
   const url = asString(item.url)
   const blobKey = asString(item.blobKey)
   if (source === 'local' && !blobKey) return null
-  // Archive / FLAC 首次播放时才解析音频地址，允许凭 providerId 恢复
-  const resolvable = (provider === 'archive' || provider === 'flac') && providerId
+  // 支持懒解析的音源在首次播放时凭稳定 providerId/providerMeta 恢复地址
+  const resolvable = Boolean(
+    providerId && (
+      provider === 'archive' ||
+      provider === 'flac' ||
+      isLazyResolveProvider(provider)
+    )
+  )
   if (source !== 'local' && !url && !resolvable) return null
   return {
     id,
@@ -204,6 +241,14 @@ function sanitizeTrack(raw: unknown): MusicTrack | null {
     tags: Array.isArray(item.tags)
       ? item.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 8)
       : undefined,
+    quality:
+      item.quality === 'flac' || item.quality === '320k' || item.quality === '192k' ||
+      item.quality === '128k' || item.quality === 'unknown'
+        ? item.quality
+        : undefined,
+    bitrate: typeof item.bitrate === 'number' && Number.isFinite(item.bitrate) ? item.bitrate : undefined,
+    providerMeta: sanitizeProviderMeta(item.providerMeta),
+    audioChoices: sanitizeAudioChoices(item.audioChoices),
     flacMeta: sanitizeFlacMeta(item.flacMeta),
     addedAt: asNumber(item.addedAt, Date.now()),
     fileName: asString(item.fileName),

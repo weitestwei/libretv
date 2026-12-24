@@ -16,7 +16,7 @@ function getSearchPath(pathname: string, search: string): string {
     ? pathname
     : libraryRoutes.includes(pathname)
       ? pathname
-      : '/music/library'
+      : '/music/discover'
   const params = new URLSearchParams(target === pathname ? search : '')
   params.set('focus', String(Date.now()))
   return `${target}?${params.toString()}`
@@ -29,7 +29,7 @@ export default function TitleBar({ minimal = false }: Props): JSX.Element {
   const musicMode = location.pathname.startsWith('/music')
   const searchPlaceholder = musicMode
     ? location.pathname === '/music/discover'
-      ? '搜索在线歌曲或歌手…'
+      ? '搜索多音源曲目…'
       : '搜索本地音乐…'
     : '搜索片名、演员或关键词…'
 

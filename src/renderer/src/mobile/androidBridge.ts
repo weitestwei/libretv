@@ -7,6 +7,7 @@
  */
 
 import type { NativePlayParams, ResolvePlayParams, RouteDiscoveryResult, SourceConfig } from '@shared/types'
+import type { MusicBridgeProbeRequest, MusicBridgeProbeResponse, MusicBridgeRequest, MusicBridgeTextResponse } from '@shared/musicBridge'
 import type { SearchPageRequest, SearchPageResponse, SearchProgress } from '@shared/search'
 import type { UpdateStatus } from '@shared/updates'
 
@@ -355,7 +356,11 @@ export const androidApi = {
       invoke('music.fetchText', { url }) as Promise<string>,
     postForm: (url: string, form: Record<string, string | number | undefined>) =>
       invoke('music.postForm', { url, form }) as Promise<string>,
-    fetchAudio: async (payload: { url: string; fileName?: string }) => {
+    request: (payload: MusicBridgeRequest) =>
+      invoke('music.request', payload as unknown as Record<string, unknown>) as Promise<MusicBridgeTextResponse>,
+    probeAudio: (payload: MusicBridgeProbeRequest) =>
+      invoke('music.probeAudio', payload as unknown as Record<string, unknown>) as Promise<MusicBridgeProbeResponse>,
+    fetchAudio: async (payload: { url: string; fileName?: string; headers?: Record<string, string> }) => {
       const info = (await invoke('music.downloadStart', payload)) as AndroidAudioDownloadInfo
       const parts: Uint8Array[] = []
       let offset = 0

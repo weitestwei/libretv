@@ -10,6 +10,7 @@ import TrackRow from '../../components/music/TrackRow'
 import TrackMenu from '../../components/music/TrackMenu'
 import AddTrackDialog from '../../components/music/AddTrackDialog'
 import CreatePlaylistDialog from '../../components/music/CreatePlaylistDialog'
+import MusicNav from '../../components/music/MusicNav'
 import { PlaylistCard } from '../../components/music/MusicCards'
 import EmptyState from '../../components/EmptyState'
 import Button from '../../components/ui/Button'
@@ -225,7 +226,8 @@ export default function MusicLibraryPage({ initialTab = 'songs' }: Props): JSX.E
   }
 
   return (
-    <div className="music-page stream-page" data-accent="rose">
+    <div className="music-page stream-page music-studio" data-accent="rose">
+      <MusicNav active="library" />
       {/* 顶部 */}
       <header className="mb-4">
         <div className="flex items-start justify-between gap-3">

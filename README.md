@@ -2,9 +2,9 @@
 
 Windows 桌面客户端（Electron + React + TypeScript）+ **安卓手机版**（原生 Kotlin + ExoPlayer），内置**影视 / 音乐双模式**。
 
-聚合苹果CMS（采集站）公开接口进行**点播**，支持 **IPTV 直播**、跨源搜索聚合、换源播放、收藏、观看历史与秒级续播；音乐模式提供本地音乐库、歌单、收藏、最近播放、全屏歌词播放器、公共电台，以及 **Audius / Openverse / Internet Archive / Wikimedia Commons** 在线音源、Radio Browser 全球电台目录与可扩展的自定义音源。灵感与核心协议实现参考开源项目 [LibreSpark/LibreTV](https://github.com/LibreSpark/LibreTV)。
+聚合苹果CMS（采集站）公开接口进行**点播**，支持 **IPTV 直播**、跨源搜索聚合、换源播放、收藏、观看历史与秒级续播；音乐模式在 0.6.11 全面升级为**音乐工作室（Music Studio）**：全新青蓝/紫视觉与桌面双栏工作台、手机自适应布局，提供本地音乐库、歌单、收藏、最近播放、点击跳转的全屏歌词播放器、公共电台，以及参考 [RuiC-MusicDock](https://github.com/HRuiCcc/RuiC-MusicDock) 音源清单实现的 **11 源多源聚合搜索**（网易云 / 酷我 / QQ 音乐 / 酷狗 / 5sing / Jamendo / ccMixter / FMA 自由音乐档案 / Audius / Wikimedia Commons / Internet Archive）、Radio Browser 全球电台目录与可扩展的自定义音源。灵感与核心协议实现参考开源项目 [LibreSpark/LibreTV](https://github.com/LibreSpark/LibreTV)。
 
-> ⚠️ **免责声明**：本软件不存储、不制作、不提供任何视频或音乐内容，仅为聚合客户端外壳。影视内容来自用户自行配置的第三方公开接口；音乐示例曲目来自 SoundHelix，在线音乐来自 Audius 艺术家上传作品、Apple 官方 30 秒试听、Openverse CC 授权曲库、Internet Archive 公共档案、Wikimedia Commons 公有领域/CC 音频与 Radio Browser 公共电台目录；自定义音源由用户自行提供，本软件只读取其公开清单，不执行第三方脚本。精选电台为各电台公开直播流。其合法性与可用性由内容提供方负责，请遵守当地法律法规使用。
+> ⚠️ **免责声明**：本软件不存储、不制作、不提供任何视频或音乐内容，仅为聚合客户端外壳。影视内容来自用户自行配置的第三方公开接口；音乐示例曲目来自 SoundHelix，商业平台（网易云、酷我、QQ 音乐、酷狗、5sing）仅聚合公开搜索结果用于在线试听，开放曲库来自 Audius 艺术家上传作品、Jamendo（经 Openverse `source=jamendo` 检索）、ccMixter、Free Music Archive、Openverse CC 曲库、Internet Archive 公共档案与 Wikimedia Commons 公有领域/CC 音频，另有 Radio Browser 公共电台目录；自定义音源由用户自行提供，本软件只读取其公开清单，不执行第三方脚本。精选电台为各电台公开直播流。其合法性与可用性由内容提供方负责，请遵守当地法律法规使用。
 
 ## 功能特性
 
@@ -59,22 +59,22 @@ npm run build:win:github   # GitHub 手动分发包，UNSIGNED-MANUAL；固定�
 npm run build:win:release  # 正式签名包，须先通过受控环境提供外部签名凭据
 ```
 
-三条命令均不自动发布。测试包位于 `release/windows-test/`；GitHub 手动包位于 `release/windows-unsigned-manual/`；正式签名包位于 `release/windows-signed/`，每次使用独立目录并生成 NSIS 安装版、免安装版、摘要与校验报告。手动分发模式保留正确的 0.6.10 版本资源，但没有发布者签名；正式模式缺少外部凭据时会在打包前失败，签名或嵌入版本不符也会失败。
+三条命令均不自动发布。测试包位于 `release/windows-test/`；GitHub 手动包位于 `release/windows-unsigned-manual/`；正式签名包位于 `release/windows-signed/`，每次使用独立目录并生成 NSIS 安装版、免安装版、摘要与校验报告。手动分发模式保留正确的 0.6.11 版本资源，但没有发布者签名；正式模式缺少外部凭据时会在打包前失败，签名或嵌入版本不符也会失败。
 
 `node scripts/build-windows.mjs --release --check` 可只检查正式构建前置条件；`node scripts/verify-release.mjs --signed <安装包或APK路径>` 可检查已有产物。校验报告记录本机观察到的摘要、版本和证书信息，不证明证书属于获准发布方，也不证明构建可复现。
 
-0.6.10 下载与源码：
+0.6.11 下载与源码：
 
-- [Windows 手动安装版](https://github.com/weitestwei/libretv/releases/download/v0.6.10/LibreTV-Setup-0.6.10-windows-x64-UNSIGNED-MANUAL.exe) · [便携版](https://github.com/weitestwei/libretv/releases/download/v0.6.10/LibreTV-Portable-0.6.10-windows-x64-UNSIGNED-MANUAL.exe)
-- [Android 正式版 APK](https://github.com/weitestwei/libretv/releases/download/v0.6.10/LibreTV-0.6.10-android-universal.apk)（独立发布密钥签名）
+- [Windows 手动安装版](https://github.com/weitestwei/libretv/releases/download/v0.6.11/LibreTV-Setup-0.6.11-windows-x64-UNSIGNED-MANUAL.exe) · [便携版](https://github.com/weitestwei/libretv/releases/download/v0.6.11/LibreTV-Portable-0.6.11-windows-x64-UNSIGNED-MANUAL.exe)
+- [Android 正式版 APK](https://github.com/weitestwei/libretv/releases/download/v0.6.11/LibreTV-0.6.11-android-universal.apk)（独立发布密钥签名）
 - [下载页](https://weitestwei.github.io/libretv/) · [更新清单](https://weitestwei.github.io/libretv/latest.json) · [SHA-256](https://weitestwei.github.io/libretv/SHA256SUMS)
-- [版本源码](https://github.com/weitestwei/libretv/tree/v0.6.10) · [工程验证](QUALITY_CHECKS.md)
+- [版本源码](https://github.com/weitestwei/libretv/tree/v0.6.11) · [工程验证](QUALITY_CHECKS.md)
 
 Windows 两件为 `NotSigned / UNSIGNED-MANUAL`，需手动安装。Android 正式版使用独立发布密钥签名；已安装同包名 Debug 测试版的设备需先卸载测试版（数据会清空）再安装正式版，之后可在线升级。历史本地安装包保存在工作区 `release/`，不包含在公开源码中。
 
-### GitHub 发布与应用内更新（0.6.10）
+### GitHub 发布与应用内更新（0.6.11）
 
-GitHub 仓库为 [`weitestwei/libretv`](https://github.com/weitestwei/libretv)。发行构建固定读取 `https://weitestwei.github.io/libretv/latest.json`，安装包链接指向 GitHub Releases 的 `v0.6.10` 附件；Pages 使用 `main/docs` 托管静态下载页、版本清单和 SHA-256。下载入口见 [GitHub Releases](https://github.com/weitestwei/libretv/releases/tag/v0.6.10) 与 [下载页](https://weitestwei.github.io/libretv/)。Android 正式 APK 已随本版本提供并加入清单；更新检查会按包名、版本代码、Debug 类型和签名连续性校验安装包。
+GitHub 仓库为 [`weitestwei/libretv`](https://github.com/weitestwei/libretv)。发行构建固定读取 `https://weitestwei.github.io/libretv/latest.json`，安装包链接指向 GitHub Releases 的 `v0.6.11` 附件；Pages 使用 `main/docs` 托管静态下载页、版本清单和 SHA-256。下载入口见 [GitHub Releases](https://github.com/weitestwei/libretv/releases/tag/v0.6.11) 与 [下载页](https://weitestwei.github.io/libretv/)。Android 正式 APK 已随本版本提供并加入清单；更新检查会按包名、版本代码、Debug 类型和签名连续性校验安装包。
 
 设置 → 在线更新可检查版本、查看说明、下载、取消和重试。启动 12 秒后自动检查一次，发现新版后提示到设置下载。旧正式版没有此发行渠道，首次需手动安装新版。
 
@@ -86,17 +86,17 @@ GitHub 仓库为 [`weitestwei/libretv`](https://github.com/weitestwei/libretv)�
 
 ```text
 npm run build:win:github
-npm run release:prepare-update -- --windows-mode unsigned-manual --distribution github --report <Windows手动包目录/release-manifest.json> --windows-installer <UNSIGNED-MANUAL安装版.exe> --windows-portable <UNSIGNED-MANUAL便携版.exe> --base-url https://github.com/weitestwei/libretv/releases/download/v0.6.10/ --output <新的本地目录> --notes-file <更新说明.txt>
+npm run release:prepare-update -- --windows-mode unsigned-manual --distribution github --report <Windows手动包目录/release-manifest.json> --windows-installer <UNSIGNED-MANUAL安装版.exe> --windows-portable <UNSIGNED-MANUAL便携版.exe> --base-url https://github.com/weitestwei/libretv/releases/download/v0.6.11/ --output <新的本地目录> --notes-file <更新说明.txt>
 npm run release:prepare-github-source -- --output <新的源码目录> --site <上述发布目录>
 ```
 
 发布工具重新核验实际文件、摘要、版本和报告分类，生成平铺的 EXE、`latest.json`、`SHA256SUMS`、`index.html`。源码工具复制公开源码、LICENSE 和公开 Gradle 默认值，将静态文件放入 `docs/`，生成逐文件 `upload-manifest.json`；排除密钥、环境/本地配置、依赖、构建目录和二进制安装包，不读取本地 `gradle.properties`。两者均不执行 git、签名、上传或发布。部署时，Releases 上传平铺安装包附件，Pages 发布 `docs`，安装包可用后再更新清单。
 
-Android 正式 APK 准备好后，增加 `--android-apk <正式APK.apk> --report <Android正式报告.json> --android-signer-sha256 <批准的公开证书SHA256>`。必须是目标包名、0.6.10 / 22、非 Debug 类型与获准公开指纹；工具拒绝 Debug、旧 `UNSIGNED-TEST`、inspect 报告及版本不符。Windows 手动模式可以先生成仅含 Windows 的清单，不填占位 APK。
+Android 正式 APK 准备好后，增加 `--android-apk <正式APK.apk> --report <Android正式报告.json> --android-signer-sha256 <批准的公开证书SHA256>`（`--report` 支持重复传入 Windows 与 Android 两份报告）。必须是目标包名、0.6.11 / 23、非 Debug 类型与获准公开指纹；工具拒绝 Debug、旧 `UNSIGNED-TEST`、inspect 报告及版本不符。Windows 手动模式可以先生成仅含 Windows 的清单，不填占位 APK。
 
 原通用双端签名路径保留：省略 `--windows-mode`，提供两端 signed 报告、两端安装包、`--windows-signer-sha256`、`--android-signer-sha256` 和实际 HTTPS `--base-url`。此路径生成 `artifacts/` 目录，缺少正式签名不会降级为手动分发。
 
-`npm run preview:offline -- --manual-update-preview` 启动仅本机可访问的合成更新预览；默认 `npm run preview:offline` 预览 Android 安装入口。均不下载或运行安装包，画面中的 0.6.10 是合成版本。真实站点、系统安装和旧版到新版的设备升级仍需另行验收。
+`npm run preview:offline -- --manual-update-preview` 启动仅本机可访问的合成更新预览；默认 `npm run preview:offline` 预览 Android 安装入口。均不下载或运行安装包，画面中的 0.6.11 是合成版本。真实站点、系统安装和旧版到新版的设备升级仍需另行验收。
 
 大屏布局可先运行 `npm run build:android:web`，再运行 `npm run preview:offline -- --tv-preview`：该本机预览模拟电视 UA，可检查自动侧栏、字号和屏幕安全边距，不代表真实 Android TV 设备验收。桌面离线预览 `node scripts/renderer-smoke-server.mjs` 的页面支持 `?fixture-tv=1` 模拟相同电视标记。
 
@@ -116,39 +116,48 @@ Android 正式 APK 准备好后，增加 `--android-apk <正式APK.apk> --report
 ### 音乐模式
 
 - **切换**：影视首页左上角「影视 / 音乐」胶囊，或桌面侧栏、安卓底部导航的「音乐」入口
-- **音乐馆**：每日精选 Hero、为你精选歌单、在线发现、最近播放、公共电台、我的音乐快捷入口
-- **发现音乐**：当前发现页提供第三方 Meting/网易云榜单与搜索、第三方 FLAC 聚合节点；底层仍包含 Audius、Apple、Openverse、Internet Archive、Wikimedia 和 Radio Browser 的适配代码，具体入口以当前版本 UI 为准。第三方聚合节点不代表平台官方接口、内容权利或音质保证；在线结果可能包含受版权保护的作品，播放/下载能力以 provider 与节点实际响应为准，请先核验授权并遵守当地规则
-- **自定义音源**：发现页右上角与音乐库均有「添加音源」按钮，支持 JSON 曲目清单、M3U / PLS 播放列表、RSS / Atom 播客源；添加后可播放、刷新、删除，曲目自动进入音乐库；只读取声明式清单，不执行第三方脚本
+- **音乐舞台（0.6.11 重设计）**：全新 `.music-studio` 主题（天青 → 紫罗兰渐变与毛玻璃面板，同时兼容 Android `data-platform` 下旧主题变量覆盖）、顶部音乐导航胶囊与快速搜索框、舞台 Hero（黑胶旋转与实时歌词继续聆听卡）、音源广场分组卡片、精选歌单 / 最近播放 / 全球电台、右侧「开放曲库整曲即听」与「网易云流行榜」双推荐栏
+- **多源聚合搜索（发现页）**：支持「多源聚合 / 开放整曲 / 网易云流行」三种视图。在聚合视图可同时勾选多个音源，并发搜索、**逐源流式返回**（哪个源先返回先展示，不等最慢节点），单源 12 秒超时隔离并显示「不可用」与耗时，单源异常不影响其余源；结果自动重排（标题精确匹配加权、翻唱/伴奏/cover 降权、同分无损优先），支持按「全部 / 开放整曲 / FLAC 标签 / 可下载 CC / 商业试听」筛选和「智能 / 音质 / 时长」排序；曲目标注来源色点、FLAC/SQ 音质、CC 许可与试听徽标；网易云视图内置热歌/飙升/新歌/原创四个榜单
+- **统一懒解析**：酷我、QQ 音乐、酷狗、5sing 等商业源的 vkey / CDN 播放地址有时效，搜索不预存短效直链，首次播放时按 ID 实时解析并支持切换曲目立即中止在途请求；FMA 在播放/下载时抓曲目页解析 `fileUrl`；网易云优先公开聚合节点并带官方接口补充，歌词优先本音源、缺失时按标题与时长（差 ≤ 8 秒）跨源匹配网易云歌词
+- **自定义音源**：多源搜索页新增「自定义音源」面板，支持导入、同步、删除 JSON 曲目清单、M3U / PLS 播放列表、RSS / Atom 播客源，导入后曲目直接进入音乐库可在线播放与收藏；只读取声明式数据、不执行第三方脚本，仅读取声明式清单
 - **我的音乐**：导入本地音乐、添加网络歌曲、新建歌单；歌曲 / 歌单 / 收藏 / 最近四个视图，支持搜索、播放全部与随机播放；在线曲目带「在线 / 试听 / CC / ARCHIVE / WIKI」标识
 - **电台**：19 个精选公共电台（含香港 RTHK、法国 RFI 中文、FIP 爵士/律动/电子、France Musique 等）+ Radio Browser 全球目录；按国家/风格筛选、搜索名称、换一批，只保留 HTTPS 且可直接播放的 MP3/AAC/OGG 流
-- **全屏播放器**：渐变 + 模糊封面背景、黑胶唱片、逐句歌词、进度与音量、倍速、收藏、队列；在线曲目显示来源、许可与「30 秒试听」标识；矮窗口 / 手机横屏自动切换紧凑布局
+- **全屏播放器**：圆盘黑胶（修正旧样式圆角覆盖导致的方盘旋转问题）+ 封面模糊氛围与深色遮罩、逐句歌词滚动并**支持点击歌词行跳转播放位置**、进度与音量、倍速、收藏、队列；在线曲目显示来源、FLAC/SQ/CC 许可与「30 秒试听」标识；桌面底部迷你播放条在歌手行同步滚动当前歌词句并显示音质徽标；矮窗口 / 手机横屏自动切换紧凑布局
 - **数据位置**：音频与封面 Blob 在 IndexedDB（`libretv-music`），歌单、收藏、播放位置与在线曲目元数据在 localStorage（`libretv.music.v1`），自定义音源配置在 `libretv.music.sources.v1`；在线曲目只保存元数据与直链，不缓存音频；卸载应用或清除站点数据会一并删除
 - **示例内容**：12 首 SoundHelix 公共示例曲目 + 19 个精选公共电台，首次打开即可试听；可随时删除或替换为自己的本地音乐
 - **安卓后台播放**：视频与音乐均支持像腾讯视频那样切后台 / 锁屏继续播放，由原生前台服务 + MediaSession 提供通知栏 / 锁屏 / 蓝牙耳机 / 线控控制，来电自动暂停、WakeLock / WifiLock 保活；首次启动会申请 Android 13+ 通知权限
 
-#### 在线音源与合规边界
+#### 在线音源与合规边界（0.6.11 MusicDock 源体系）
 
-| 来源 | 内容 | 接口 | 说明 |
-| --- | --- | --- | --- |
-| Audius | 独立音乐完整曲目 | 公开 Discovery API | 艺术家自主上传，支持热门/风格/搜索；流地址按需生成 |
-| Apple iTunes Search | 主流音乐 30 秒试听 | 公开 Search API | 片段与封面由 Apple 提供，完整歌曲需在 Apple Music 收听/购买 |
-| Openverse | CC 授权音乐完整曲目 | 公开 Audio API | 聚合 Jamendo 等 CC 曲库；匿名额度约 200 次/天、单页最多 20 条；作者与许可随曲目展示 |
-| Internet Archive | 现场录音 / 独立厂牌 / 78 转唱片 | 公开 Advanced Search + Metadata API | 搜索结果为条目，首次播放时解析该条目第一首音频；完整条目可跳转档案页 |
-| Wikimedia Commons | 公有领域 / CC 音频 | 公开 MediaWiki API | 过滤非音频与超过 45MB 的文件；作者、许可与原始页面随曲目展示 |
-| Radio Browser | 全球公共电台目录 | 公开目录 API | 社区维护；客户端过滤 HLS、失效流与 HTTP 地址，优先 MP3/AAC/OGG |
-| 精选电台 | RTHK / RFI / FIP / SomaFM 等 | 电台官方直播流 | 仅用于个人收听，节目内容与可用性由电台方负责 |
-| 自定义音源 | 用户提供的公开清单 | JSON / M3U / PLS / RSS | 只读取声明式清单，不执行第三方脚本；由桌面主进程 / 安卓 OkHttp 读取，避开 CORS |
+聚合搜索注册表共 **11 个音源**，默认开启 8 个（与 MusicDock 默认策略对齐），QQ 音乐、酷狗与 Internet Archive 可在音源选择器中手动开启：
 
-- 在线目录请求按 provider 设置总时限、响应体上限、内存缓存与取消；Radio Browser 在镜像间回退。浏览器仅允许内置接口跟随正常重定向，自定义接口的浏览器请求拒绝重定向；原生桥请求逐平台执行各自的网络策略
-- **在线音源与下载边界**：Meting/网易云与 FLAC 节点属于用户可配置的第三方聚合服务，不是官方接口；Apple 试听不可下载，网易云 provider 不提供下载，FLAC/Openverse/Archive/Wikimedia/Audius/自定义直链是否可保存取决于 provider 标记、节点响应和使用者权利。客户端只提供请求与本地保存能力，不承诺内容授权。
-- 桌面主进程读取清单、CMS 与代理上游时执行 HTTP(S)、全量 DNS 校验及 IP 固定，逐跳检查重定向；响应体有时间与字节预算。局域网例外须在「源管理」中逐源勾选，只覆盖该源的协议、主机和端口；跨源跳转后不再传递，远端播放列表不能自行声明授权。浏览器直连的在线目录/音频请求受浏览器网络栈约束，并不使用主进程的 DNS 固定策略。
-- Android 原生 HTTP 对所有 DNS 结果和每跳重定向执行地址校验并固定已验证的解析结果；CMS、IPTV、解析器、ExoPlayer 与预取共享默认拒绝内网的规则。逐源局域网授权只覆盖保存地址的 origin，跨 origin 后当前播放会话永久降权；停用、修改或删除源使旧授权版本、票据和在途流失效。文本/图片按流限制字节与时限，超限明确失败。WebView 的外部图片/音频与公共 FLV 也经原生策略读取，FLV 暂不支持局域网例外。桥接工作绑定已提交的可信主文档；导航会清理排队任务、回调和票据，并尽力中断运行中的请求，已提交的数据修改不作事务回滚。
-- 在线曲目持久化有上限（最近 200 首 + 收藏/歌单/队列/最近播放引用），避免 localStorage 无限增长
-- 网络不可达或地区限制时，发现页与目录会显示可重试的错误状态，不影响本地音乐与示例曲目
+| 来源 | 搜索 / 歌词 | 下载与许可 | 默认开关 | 说明 |
+| --- | --- | --- | --- | --- |
+| 网易云音乐 | 官方公开搜索（回退 Meting 公共节点）/ 官方歌词 + 网易云跨源兜底 | 仅试听，不提供下载 | 开 | 商业曲库；未登录或会员曲目可能只返回试听时长或不返回地址；音质按上游返回为准 |
+| 酷我音乐 | 公开搜索接口 / 公开歌词接口 | 仅试听，不提供下载 | 开 | 解析依次尝试 FLAC（若声明）→ 320K → 128K，返回格式与实际容器按魔数处理 |
+| 5sing 原创 | 公开搜索 / 动态歌词 | 仅试听，不提供下载 | 开 | 原创 / 翻唱 / 伴奏（区分 yc/fc/bz 类型） |
+| Audius | 公开 Discovery API / 跨源歌词兜底 | 仅当艺术家开启下载（`downloadable`）时允许 | 开 | 独立音乐整曲，艺术家自主上传 |
+| ccMixter | 公开查询 API / 跨源歌词兜底 | 允许下载，逐首标注 CC 许可 | 开 | 含 FLAC / MP3 直链选项，多为署名或非商业授权 |
+| FMA 自由音乐档案 | 搜索页内嵌 `data-track-info` / 跨源歌词兜底 | 允许下载，须核对曲目页许可 | 开 | HTML 实体解码与内嵌 JSON 解析，显式 HTML Accept 避免误走 API 参数校验；部分曲含 FLAC |
+| Jamendo | 经 Openverse 公共音频 API 限定 `source=jamendo` | 允许下载，按返回的 CC 许可执行 | 开 | 不使用易失效的私有签名头；曲库作者与 CC 许可证类型随曲目展示 |
+| Wikimedia Commons | 公开 MediaWiki API | 允许下载（公有领域 / CC） | 开 | 过滤非音频与超过 45MB 的文件 |
+| QQ 音乐 | 公开搜索 / 公开歌词 | 仅试听，不提供下载 | 关 | vkey 接口按 FLAC → M800 → M500 降级，未开放/会员曲明确报错 |
+| 酷狗音乐 | 公开搜索 / 跨源歌词兜底 | 仅试听，不提供下载 | 关 | 移动端公开接口，付费/会员曲明确报错 |
+| Internet Archive | 公开 Advanced Search + Metadata API | 允许下载（公有领域 / 开放授权档案） | 关 | 播放时解析条目音频文件；完整条目可跳转档案页 |
+| 保留入口 | 自定义清单 / 用户直链 / Radio Browser / 精选电台 | 自定义清单与直链由用户确认权利 | 独立模块 | 底层保留 Apple iTunes 30 秒试听适配，但不再作为多源搜索主入口 |
+
+- **下载边界**：商业平台（网易云、酷我、QQ、酷狗、5sing）与旧第三方无损解析源一律禁止下载保存；CC / 公有领域来源按曲目展示许可证（如 CC BY、CC BY-NC-ND 等），下载后请遵守署名、非商业或禁止改编等具体条款。下载完成后写入 IndexedDB 本地曲库供离线播放，桌面也可在「更多操作」中另存为系统文件
+- **下载真实性校验**：原生下载通道遇到 HTML / JSON 错误页或小于 16KB 的响应直接拒绝；音频容器魔数（`fLaC` / `ID3` / `OggS` / `RIFF` / `ftyp` 等）优先于 Content-Type 判定真实扩展名并修正文件名后缀；下载后用音频解码元数据核对真实时长，低于标称时长阈值或疑似低码率试听片段自动丢弃
+- **受控原生网络桥（SSR F / 局域网红线）**：新增桌面 `music:request` / `music:probe-audio`（`src/main/music-http.ts`）与 Android `music.request` / `music.probeAudio`（复用 `NetworkPolicy.callFactory`）。仅允许 HTTP/HTTPS 公网目标：每次请求与每一跳重定向都做全量 DNS 公网地址校验（拒绝回环、RFC1918、ULA、链路本地与保留段），跨源跳转清除站点 Referer/Origin/签名头；请求头仅放行白名单（Referer/Origin/User-Agent/Accept/Range/X-Requested-With/X-Jam-Version/X-Jam-Call），**不允许页面传入 Cookie 或 Authorization**；桌面音乐请求使用独立的内存 Session 隔离 Cookie，并与主窗口会话 Cookie 不互通；原生响应按字节上限流式限量读取。新源音源搜索优先走该受控桥（绕过渲染层 CORS），不支持该新方法的宿主仅在「未注册 handler」时降级，遇到真实网络策略错误绝不绕过重试
+- 在线目录请求按 provider 设置总时限、响应体上限、内存缓存与取消；Radio Browser 在镜像间回退。自定义接口的浏览器请求拒绝跨源重定向，原生请求逐平台执行公网网络策略
+- 桌面主进程其余 CMS/直播/代理请求沿用 `fetchWithTimeout` 的 HTTP(S) 校验、全量 DNS 校验及 IP 固定。局域网例外仍须在「源管理」中逐源显式勾选，只覆盖该源的协议、主机和端口，跨源跳转不再传递
+- Android 原生 HTTP 对所有 DNS 结果和每跳重定向执行地址校验并固定已验证的解析结果；CMS、IPTV、解析器、ExoPlayer 与音乐源请求共享默认拒绝内网的规则。桥接工作绑定已提交的可信主文档；导航会清理排队任务、回调和票据
+- 在线曲目持久化有上限（最近 200 首 + 收藏/歌单/队列/最近播放引用）并做字段白名单清洗；持久化只保存长期稳定的 ID、许可与 `providerMeta`，不把短效 vkey/CDN 直链写进长期曲库元数据
+- 网络不可达或地区限制时，多源搜索会保留成功音源的结果并标出不可用源；若全部所选源失败则显示可重试错误态，不影响本地音乐与示例曲目
 
 #### 自定义音源格式
 
-发现页右上角（或音乐库）的「添加音源」支持自动识别格式，也可以手动指定。JSON 清单示例：
+在多源搜索页点击「自定义音源」可导入清单（自动识别或手动指定 JSON / M3U / PLS / RSS 格式）；音乐库的「添加网络歌曲」可单独添加一条音频直链。JSON 清单示例：
 
 ```json
 {
@@ -196,7 +205,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 **架构说明**：界面层复用 React（WebView 内运行），原生 Kotlin 负责 CMS 请求/聚合/持久化与播放，视频由 ExoPlayer 播放（HLS/MP4 原生硬解、AES-128 加密片源、自定义 Referer/UA；公共 FLV 直播由受原生网络策略约束的 WebView + mpegts.js 兜底）。JS 与原生通过校验 origin/main-frame 的 `WebMessageListener` 通道握手，异步结果经原始文档专属 reply proxy 返回；旧文档不能调用或接收新文档的结果，WebView 版本不支持该通道时会提示更新。播放解析签发短时一次性票据，启动播放器时复验保存源和授权版本。界面资源由 `WebViewAssetLoader` 以虚拟 https 域名提供，安全区由原生注入 CSS 变量适配。
 
-音乐模块完全在渲染层实现（`HTMLAudioElement` + IndexedDB + localStorage），桌面与安卓共用同一套界面和播放引擎；安卓端通过 `music.background` 桥开关，在音乐播放时保持 WebView 运行，暂停后恢复系统默认的 `onPause` 行为。视频（ExoPlayer）与音乐（WebView `HTMLAudioElement`）的后台播放由统一前台服务 `PlaybackService` + 原生 `MediaSession` 接管：控制命令经 `PlaybackController` 总线转发，通知栏 / 锁屏 / 蓝牙耳机 / 线控都能控制，配合音频焦点、WakeLock / WifiLock 与 Android 13+ 通知权限实现持续播放。本地音乐导入使用系统文件选择器（`OpenMultipleDocuments`），音频文件不会上传到任何服务器。在线音源集中在 `src/renderer/src/music/online.ts`（映射、过滤、缓存、超时、镜像回退、Archive 懒解析）与 `useOnline.ts`（React hooks），两端共用同一套请求与播放逻辑；自定义音源解析在 `sources.ts`，桌面通过 `music:fetch-text` IPC、安卓通过 `music.fetchText` 原生桥读取清单，避开 WebView 的 CORS 限制。
+音乐模块完全在渲染层实现（`HTMLAudioElement` + IndexedDB + localStorage），桌面与安卓共用同一套界面和播放引擎；安卓端通过 `music.background` 桥开关，在音乐播放时保持 WebView 运行，暂停后恢复系统默认的 `onPause` 行为。视频（ExoPlayer）与音乐（WebView `HTMLAudioElement`）的后台播放由统一前台服务 `PlaybackService` + 原生 `MediaSession` 接管：控制命令经 `PlaybackController` 总线转发，通知栏 / 锁屏 / 蓝牙耳机 / 线控都能控制，配合音频焦点、WakeLock / WifiLock 与 Android 13+ 通知权限实现持续播放。本地音乐导入使用系统文件选择器（`OpenMultipleDocuments`），音频文件不会上传到任何服务器。MusicDock 源体系的适配器集中在 `src/renderer/src/music/providers/`（11 源独立模块、宽松单引号 JSON 状态机解析器、HTML 实体解码、音质归一化与重排、单源超时隔离聚合、跨源歌词匹配）与 `useProviderSearch.ts`（逐源更新状态的 React hook）；公开曲库目录与自定义清单保留在 `online.ts` / `useOnline.ts` / `sources.ts`；统一播放解析在 `src/renderer/src/state/music.ts` 按 provider 分发；自定义音源解析在 `sources.ts`，桌面通过 `music:fetch-text` IPC、安卓通过 `music.fetchText` 原生桥读取清单，避开 WebView 的 CORS 限制。
 
 **正式签名的外部准备**：新 GitHub 包应从首次正式发行起使用独立密钥并长期保管。请在工作区外、由发布者控制的环境创建并备份，勿把密钥或密码发送到聊天、放入仓库或交由自动验证读取。可在外部终端交互执行以下命令；密码仅在终端提示时输入，路径需先准备且目标文件应不存在：
 
@@ -237,7 +246,7 @@ node scripts/android-web-smoke.cjs # 桌面 Electron + 合成 bridge 的离线 U
 
 界面截图脚本（CMS 数据使用 mock；在线发现 / 电台目录会访问真实公开接口）：
 - `npx electron scripts/desktop-ui-shots.cjs` → `release/desktop-ui/`（桌面端 mock 数据全页面截图，含 1920/1100/900/720/560/480/400 多尺寸自适应与横向溢出检查、音乐馆/曲库/电台/全屏播放器 `30-music-*.png`、全球电台目录 `38-music-radio-directory.png`、在线发现 `39-music-discover.png` / `40-music-discover-itunes.png` / `41-music-discover-openverse.png` / `42-music-discover-archive.png` / `43-music-discover-wikimedia.png`、添加音源弹窗 `44-music-add-source.png`，以及四套摸鱼伪装界面 `25-stealth-*.png`）
-- `npx electron scripts/online-playback-check.cjs` → `release/desktop-ui/`（检查当前 FLAC/网易云入口及公共电台/自定义音源；真实播放须在有限等待内推进音频时间，报告外部源失败；不再等待已下线的 Apple 等标签）
+- `npx electron scripts/online-playback-check.cjs` → `release/desktop-ui/`（检查 0.6.11 多源开放曲库聚合搜索、网易云流行入口与公共电台：开放源要求真实音频时间推进，商业源与电台默认报告外部 CDN 可达性并截图，设置 `LIBRETV_STRICT_COMMERCIAL=1` / `LIBRETV_STRICT_RADIO=1` 可要求全部严格推进）
 - `npx electron scripts/mobile-ui-preview.cjs` → `release/android-ui/`（无需模拟器，Electron 以手机尺寸加载 Android Web 构建并注入 NativeBridge mock；含 `11-music-*.png` 音乐页面截图与 `16-22` 在线发现/电台目录/添加音源截图）
 - `node scripts/android-ui-shots.cjs` → `release/android-ui/`（连接已安装的 debug 包逐页截图）
 
@@ -443,3 +452,5 @@ HLS 拖动依赖分片 Range 请求，源站限速时会有缓冲，属源站带
 ## License
 
 [AGPL-3.0](LICENSE)。本项目代码基于 [LibreSpark/LibreTV](https://github.com/LibreSpark/LibreTV)（AGPL-3.0）的协议实现思路开发，作为其桌面端衍生作品同样以 AGPL-3.0 发布。
+
+多源音源清单、逐源流式聚合与下载完整性校验思路参考开源项目 [HRuiCcc/RuiC-MusicDock](https://github.com/HRuiCcc/RuiC-MusicDock)（MIT License）；客户端内对应 TypeScript / Kotlin 实现为本项目独立编写，不引入 Python 运行时或第三方二进制。

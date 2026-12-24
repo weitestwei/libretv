@@ -1,12 +1,7 @@
 import { create } from 'zustand'
-import type {
-  AddUrlTrackPayload,
-  MusicPlaylist,
-  MusicRecent,
-  MusicTrack,
-  PersistedMusic,
-  RepeatMode
-} from '../music/types'
+import { isLazyResolveProvider, type AddUrlTrackPayload, type MusicPlaylist, type MusicRecent, type MusicTrack, type PersistedMusic, type RepeatMode } from '../music/types'
+import { fetchMusicSourceLyric, resolveMusicSource } from '../music/providers'
+import { validateDownloadDuration, validateDownloadHeader } from '../music/downloadSafety'
 import {
   BUILTIN_PLAYLISTS,
   BUILTIN_RADIO_IDS,
@@ -340,15 +335,32 @@ export const useMusicStore = create<MusicState>((set, get) => ({
       }
       src = resolved.url
     }
+    let downloadHeaders: Record<string, string> | undefined
+    if (!src && track.provider && isLazyResolveProvider(track.provider)) {
+      const resolved = await resolveMusicSource(track, { preferLossless: true })
+      if (resolved?.url) {
+        playable = {
+          ...track,
+          url: resolved.url,
+          quality: resolved.quality || track.quality,
+          duration: resolved.duration && resolved.duration > 0 ? resolved.duration : track.duration,
+          cover: resolved.cover || track.cover
+        }
+        src = resolved.url
+        downloadHeaders = resolved.headers
+      }
+    }
     if (!src) throw new Error('音频地址为空')
 
     set({ downloadingId: id, downloadProgress: 0 })
     let download: AudioDownload | null = null
     try {
       const audio = await fetchTrackAudio(playable, src, (ratio) =>
-        set({ downloadProgress: Math.max(0, Math.min(1, ratio)) })
+        set({ downloadProgress: Math.max(0, Math.min(1, ratio)) }), downloadHeaders
       )
       download = audio
+      validateDownloadHeader(audio.bytes, audio.contentType)
+      await validateDownloadDuration(audio.bytes, audio.contentType, audio.fileName, playable.duration)
 
       // 同一首歌重复下载时直接复用已有本地条目
       const duplicate = get().tracks.find(
@@ -1221,11 +1233,23 @@ async function loadAndPlay(track: MusicTrack, startAt: number, reuseLoaded = fal
 
   try {
     let playable = track
+    // 强制懒解析的商业源不使用上次会话持久化的旧 CDN URL（直链有有效期），统一在下方重新解析
+    const mustReResolve = Boolean(
+      !reuse &&
+      track.source !== 'local' &&
+      track.provider &&
+      track.provider !== 'netease' &&
+      track.provider !== 'archive' &&
+      track.provider !== 'flac' &&
+      isLazyResolveProvider(track.provider)
+    )
     let src = reuse
       ? loadedSrc
       : track.source === 'local' && track.blobKey
         ? await assetUrl(track.blobKey)
-        : track.url ?? ''
+        : mustReResolve
+          ? ''
+          : track.url ?? ''
     if (!isCurrentSession(session)) return
 
     if (!src && track.provider === 'archive') {
@@ -1252,6 +1276,24 @@ async function loadAndPlay(track: MusicTrack, startAt: number, reuseLoaded = fal
         duration: resolved.duration > 0 ? resolved.duration : track.duration
       }
       src = resolved.url
+    }
+
+    if (!src && track.provider && isLazyResolveProvider(track.provider)) {
+      const resolved = await resolveMusicSource(track, {
+        signal: session.controller.signal,
+        preferLossless: true
+      })
+      if (!isCurrentSession(session)) return
+      if (resolved?.url) {
+        playable = {
+          ...track,
+          url: resolved.url,
+          quality: resolved.quality || track.quality,
+          duration: resolved.duration && resolved.duration > 0 ? resolved.duration : track.duration,
+          cover: resolved.cover || track.cover
+        }
+        src = resolved.url
+      }
     }
 
     if (!src) {
@@ -1281,14 +1323,22 @@ async function loadAndPlay(track: MusicTrack, startAt: number, reuseLoaded = fal
     else if (audio.readyState >= 1) metadataReady()
     if (!isCurrentAudio(session, audio)) return
 
-    const lyrics = track.providerId && !track.lyrics
-      ? track.provider === 'netease'
+    const isMusicSourceProvider = Boolean(
+      track.provider &&
+      isLazyResolveProvider(track.provider) &&
+      track.provider !== 'netease' &&
+      track.provider !== 'flac'
+    )
+    const lyrics = !track.lyrics
+      ? track.provider === 'netease' && track.providerId
         ? fetchNeteaseLyric(track.providerId, { signal: session.controller.signal })
-        : track.provider === 'flac'
+        : track.provider === 'flac' && track.providerId
           ? fetchFlacLyric(track.providerId, track.flacMeta?.time, track.flacMeta?.sign, {
               signal: session.controller.signal
             })
-          : undefined
+          : isMusicSourceProvider
+            ? fetchMusicSourceLyric(track, { signal: session.controller.signal })
+            : undefined
       : undefined
     void lyrics?.then((lrc) => {
       if (!lrc || !isCurrentSession(session)) return

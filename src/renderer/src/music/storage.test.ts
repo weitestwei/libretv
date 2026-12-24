@@ -85,7 +85,7 @@ describe('loadPersisted', () => {
 
   it('其他 provider 仍需 URL，本地曲目仍需 blobKey', () => {
     const value = load({
-      onlineTracks: [track('netease', { provider: 'netease', providerId: '1', url: '' })],
+      onlineTracks: [track('itunes', { provider: 'itunes', providerId: '1', url: '' })],
       userTracks: [
         track('missing-blob', { source: 'local', provider: 'flac', providerId: '2' }),
         track('local', { source: 'local', url: undefined, blobKey: 'audio:local' })
